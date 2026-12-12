@@ -1,15 +1,51 @@
+# One command: `docker compose up --build` (after `cp .env.example .env` and adding API keys).
+# For development, `npm run dev` uses only the postgres service (`npm run db:up`).
 services:
   postgres:
     image: pgvector/pgvector:pg16
     restart: unless-stopped
     ports:
-      - "5433:5432"
+      - "${POSTGRES_PORT:-5433}:5432"
     environment:
       POSTGRES_USER: chatdocs
       POSTGRES_PASSWORD: chatdocs
       POSTGRES_DB: chatdocs
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chatdocs -d chatdocs"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://chatdocs:chatdocs@postgres:5432/chatdocs
+      API_PORT: "4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - uploads:/app/apps/api/uploads
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        API_URL: http://api:4000
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      - api
 
 volumes:
   pgdata:
+  uploads:

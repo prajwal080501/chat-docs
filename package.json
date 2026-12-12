@@ -7,9 +7,12 @@
     "apps/api"
   ],
   "scripts": {
+    "start": "docker compose up --build",
     "dev": "concurrently -n api,web -c blue,green \"npm run dev -w apps/api\" \"npm run dev -w apps/web\"",
+    "setup": "npm install && docker compose up -d --wait postgres && npm run db:deploy",
     "build": "npm run build -w apps/api && npm run build -w apps/web",
-    "db:up": "docker compose up -d postgres",
+    "db:up": "docker compose up -d --wait postgres",
+    "db:deploy": "npm run db:deploy -w apps/api",
     "db:migrate": "npm run db:migrate -w apps/api"
   },
   "devDependencies": {
