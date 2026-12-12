@@ -34,7 +34,15 @@ async function fetchMessages(spaceId: string): Promise<Message[] | null> {
   return data.map((m) => ({ ...m, citations: parseCitations(m.citations) }) as Message);
 }
 
-export default function ChatPanel({ spaceId }: { spaceId: string }) {
+export type OpenSource = (doc: { id: string; name: string; page: number | null }) => void;
+
+export default function ChatPanel({
+  spaceId,
+  onOpenSource,
+}: {
+  spaceId: string;
+  onOpenSource: OpenSource;
+}) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -191,12 +199,20 @@ export default function ChatPanel({ spaceId }: { spaceId: string }) {
                       : "bg-gray-100 text-gray-900"
                 }`}
               >
-                {msg.role === "assistant" ? <CitedContent text={msg.content} /> : msg.content}
+                {msg.role === "assistant" ? (
+                  <CitedContent
+                    text={msg.content}
+                    citations={msg.citations ?? []}
+                    onOpenSource={onOpenSource}
+                  />
+                ) : (
+                  msg.content
+                )}
               </div>
               {msg.role === "assistant" && msg.citations && msg.citations.length > 0 && (
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {msg.citations.map((c) => (
-                    <CitationBadge key={c.sourceId} citation={c} />
+                    <CitationBadge key={c.sourceId} citation={c} onOpenSource={onOpenSource} />
                   ))}
                 </div>
               )}
@@ -212,7 +228,7 @@ export default function ChatPanel({ spaceId }: { spaceId: string }) {
         {streamingText && (
           <div className="flex justify-start">
             <div className="max-w-[80%] bg-gray-100 text-gray-900 rounded-lg px-4 py-2.5 text-sm whitespace-pre-wrap">
-              <CitedContent text={streamingText} />
+              <CitedContent text={streamingText} citations={[]} onOpenSource={onOpenSource} />
               <span className="inline-block w-1.5 h-4 bg-gray-400 animate-pulse ml-0.5 align-text-bottom" />
             </div>
           </div>
@@ -251,20 +267,34 @@ export default function ChatPanel({ spaceId }: { spaceId: string }) {
 }
 
 /** Render text with [S1], [S2] styled as inline citation badges. */
-function CitedContent({ text }: { text: string }) {
+function CitedContent({
+  text,
+  citations,
+  onOpenSource,
+}: {
+  text: string;
+  citations: Citation[];
+  onOpenSource: OpenSource;
+}) {
   const parts = text.split(/(\[S\d+\])/g);
   return (
     <>
       {parts.map((part, i) => {
         const match = part.match(/^\[S(\d+)\]$/);
         if (match) {
+          const c = citations.find((x) => x.sourceId === `S${match[1]}`);
+          const openable = c && c.status !== "deleted";
           return (
-            <span
+            <button
               key={i}
-              className="inline-flex items-center bg-blue-100 text-blue-700 text-[10px] font-semibold px-1 py-0 rounded mx-0.5 align-baseline cursor-default"
+              type="button"
+              disabled={!openable}
+              onClick={() => c && openCitation(c, onOpenSource)}
+              title={c ? `${c.docName}${c.page ? ` — Page ${c.page}` : ""}` : undefined}
+              className="inline-flex items-center bg-blue-100 text-blue-700 text-[10px] font-semibold px-1 py-0 rounded mx-0.5 align-baseline enabled:hover:bg-blue-200 enabled:cursor-pointer disabled:cursor-default not-italic"
             >
               S{match[1]}
-            </span>
+            </button>
           );
         }
         return <span key={i}>{part}</span>;
@@ -273,7 +303,19 @@ function CitedContent({ text }: { text: string }) {
   );
 }
 
-function CitationBadge({ citation: c }: { citation: Citation }) {
+function openCitation(c: Citation, onOpenSource: OpenSource) {
+  const name =
+    c.status === "outdated" && c.version ? `${c.docName} (v${c.version}, replaced)` : c.docName;
+  onOpenSource({ id: c.documentId, name, page: c.page });
+}
+
+function CitationBadge({
+  citation: c,
+  onOpenSource,
+}: {
+  citation: Citation;
+  onOpenSource: OpenSource;
+}) {
   const location = `${c.docName}${c.page ? ` — Page ${c.page}` : ""}`;
 
   if (c.status === "deleted") {
@@ -290,27 +332,31 @@ function CitationBadge({ citation: c }: { citation: Citation }) {
   if (c.status === "outdated") {
     const replacedBy = c.currentVersion ? ` by v${c.currentVersion}` : "";
     return (
-      <span
-        className="inline-flex items-center gap-1 bg-amber-50 text-amber-800 text-xs px-2 py-0.5 rounded cursor-default"
-        title={`${location}\nFrom version ${c.version ?? "?"}, which has since been replaced${replacedBy}.\n${c.snippet}`}
+      <button
+        type="button"
+        onClick={() => openCitation(c, onOpenSource)}
+        className="inline-flex items-center gap-1 bg-amber-50 text-amber-800 text-xs px-2 py-0.5 rounded cursor-pointer hover:bg-amber-100"
+        title={`${location}\nFrom version ${c.version ?? "?"}, which has since been replaced${replacedBy}.\n${c.snippet}\n\nClick to open the old version.`}
       >
         [{c.sourceId}] {c.docName}
         {c.page ? ` p.${c.page}` : ""}
         <span className="font-medium">
           · v{c.version ?? "?"} replaced{replacedBy}
         </span>
-      </span>
+      </button>
     );
   }
 
   return (
-    <span
-      className="inline-flex items-center gap-1 bg-blue-50 text-blue-700 text-xs px-2 py-0.5 rounded cursor-default"
-      title={`${location}\n${c.snippet}`}
+    <button
+      type="button"
+      onClick={() => openCitation(c, onOpenSource)}
+      className="inline-flex items-center gap-1 bg-blue-50 text-blue-700 text-xs px-2 py-0.5 rounded cursor-pointer hover:bg-blue-100"
+      title={`${location}\n${c.snippet}\n\nClick to open${c.page ? ` at page ${c.page}` : ""}.`}
     >
       [{c.sourceId}] {c.docName}
       {c.page ? ` p.${c.page}` : ""}
-    </span>
+    </button>
   );
 }
 

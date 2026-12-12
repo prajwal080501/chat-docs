@@ -8,7 +8,11 @@ import ChunkViewer from "./ChunkViewer";
 
 export default function SpaceView({ params }: { params: Promise<{ id: string }> }) {
   const { id: spaceId } = use(params);
-  const [viewingDoc, setViewingDoc] = useState<{ id: string; name: string } | null>(null);
+  const [viewingDoc, setViewingDoc] = useState<{
+    id: string;
+    name: string;
+    page?: number | null;
+  } | null>(null);
   const [viewingChunks, setViewingChunks] = useState<{ id: string; name: string } | null>(null);
 
   return (
@@ -21,7 +25,7 @@ export default function SpaceView({ params }: { params: Promise<{ id: string }> 
         />
       </div>
       <div className="w-3/5 flex flex-col">
-        <ChatPanel spaceId={spaceId} />
+        <ChatPanel spaceId={spaceId} onOpenSource={setViewingDoc} />
       </div>
 
       {viewingDoc && (
@@ -29,6 +33,7 @@ export default function SpaceView({ params }: { params: Promise<{ id: string }> 
           spaceId={spaceId}
           docId={viewingDoc.id}
           docName={viewingDoc.name}
+          page={viewingDoc.page ?? null}
           onClose={() => setViewingDoc(null)}
         />
       )}
