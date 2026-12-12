@@ -11,18 +11,33 @@ interface Space {
   _count: { documents: number; messages: number };
 }
 
+async function fetchSpaces(): Promise<Space[] | null> {
+  const res = await fetch("/api/spaces");
+  return res.ok ? res.json() : null;
+}
+
 export default function DashboardPage() {
   const [spaces, setSpaces] = useState<Space[]>([]);
   const [showModal, setShowModal] = useState(false);
   const [loading, setLoading] = useState(true);
 
   async function loadSpaces() {
-    const res = await fetch("/api/spaces");
-    if (res.ok) setSpaces(await res.json());
+    const loaded = await fetchSpaces();
+    if (loaded) setSpaces(loaded);
     setLoading(false);
   }
 
-  useEffect(() => { loadSpaces(); }, []);
+  useEffect(() => {
+    let ignore = false;
+    fetchSpaces().then((loaded) => {
+      if (ignore) return;
+      if (loaded) setSpaces(loaded);
+      setLoading(false);
+    });
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   async function handleDelete(id: string) {
     if (!confirm("Delete this space and all its documents?")) return;

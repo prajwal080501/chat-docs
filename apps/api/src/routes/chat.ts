@@ -31,14 +31,85 @@ function searchQueryFor(message: string, history: { role: string; content: strin
 
 export const chatRouter = Router({ mergeParams: true });
 
-// GET /chat — return message history with citations
+interface StoredCitation {
+  sourceId: string;
+  chunkId: string;
+  documentId: string;
+  docName: string;
+  page: number | null;
+  snippet: string;
+}
+
+type SourceStatus = "current" | "outdated" | "deleted";
+
+/** Citations were stored as a JSON string inside the Json column; accept both shapes. */
+function parseStoredCitations(raw: unknown): StoredCitation[] {
+  try {
+    const value = typeof raw === "string" ? JSON.parse(raw) : raw;
+    return Array.isArray(value) ? value : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Decide, at read time, whether each citation still points at the version in use.
+ * Computed on every load rather than stored, so it stays right when a document is
+ * replaced or deleted after the answer was given.
+ */
+async function annotateCitations(spaceId: string, citationLists: StoredCitation[][]) {
+  const documentIds = [...new Set(citationLists.flat().map((c) => c.documentId))];
+  const docs = documentIds.length
+    ? await prisma.document.findMany({
+        where: { id: { in: documentIds }, spaceId },
+        select: { id: true, version: true, versionGroupId: true, supersededAt: true },
+      })
+    : [];
+  const docById = new Map(docs.map((d) => [d.id, d]));
+
+  const replacedGroups = [...new Set(docs.filter((d) => d.supersededAt).map((d) => d.versionGroupId))];
+  const activeVersions = replacedGroups.length
+    ? await prisma.document.findMany({
+        where: { versionGroupId: { in: replacedGroups }, parseStatus: "done", supersededAt: null },
+        select: { versionGroupId: true, version: true },
+      })
+    : [];
+  const activeByGroup = new Map(activeVersions.map((d) => [d.versionGroupId, d.version]));
+
+  return citationLists.map((citations) =>
+    citations.map((c) => {
+      const doc = docById.get(c.documentId);
+      const status: SourceStatus = !doc ? "deleted" : doc.supersededAt ? "outdated" : "current";
+      return {
+        ...c,
+        status,
+        version: doc?.version ?? null,
+        currentVersion: doc ? (activeByGroup.get(doc.versionGroupId) ?? null) : null,
+      };
+    })
+  );
+}
+
+// GET /chat — message history; each citation says whether its source is still the version in use
 chatRouter.get("/", async (req: Request<{ id: string }>, res) => {
   const messages = await prisma.chatMessage.findMany({
     where: { spaceId: req.params.id },
     orderBy: { createdAt: "asc" },
     select: { id: true, role: true, content: true, citations: true, createdAt: true },
   });
-  res.json(messages);
+
+  const annotated = await annotateCitations(
+    req.params.id,
+    messages.map((m) => parseStoredCitations(m.citations))
+  );
+
+  res.json(
+    messages.map((m, i) => ({
+      ...m,
+      citations: annotated[i],
+      sourcesChanged: annotated[i].some((c) => c.status !== "current"),
+    }))
+  );
 });
 
 // POST /chat — retrieval without LLM calls, then one streamed LLM answer

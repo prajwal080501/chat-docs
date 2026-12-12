@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useRef } from "react";
 
 interface Citation {
   sourceId: string;
@@ -9,6 +9,10 @@ interface Citation {
   docName: string;
   page: number | null;
   snippet: string;
+  /** From chat history: whether the cited version is still the one in use. */
+  status?: "current" | "outdated" | "deleted";
+  version?: number | null;
+  currentVersion?: number | null;
 }
 
 interface Message {
@@ -16,7 +20,16 @@ interface Message {
   role: string;
   content: string;
   citations?: Citation[];
+  /** Some cited sources were replaced by a newer version or deleted since this answer. */
+  sourcesChanged?: boolean;
   createdAt: string;
+}
+
+async function fetchMessages(spaceId: string): Promise<Message[] | null> {
+  const res = await fetch(`/api/spaces/${spaceId}/chat`);
+  if (!res.ok) return null;
+  const data: Record<string, unknown>[] = await res.json();
+  return data.map((m) => ({ ...m, citations: parseCitations(m.citations) }) as Message);
 }
 
 export default function ChatPanel({ spaceId }: { spaceId: string }) {
@@ -26,22 +39,15 @@ export default function ChatPanel({ spaceId }: { spaceId: string }) {
   const [streamingText, setStreamingText] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const loadMessages = useCallback(async () => {
-    const res = await fetch(`/api/spaces/${spaceId}/chat`);
-    if (res.ok) {
-      const data = await res.json();
-      setMessages(
-        data.map((m: Record<string, unknown>) => ({
-          ...m,
-          citations: parseCitations(m.citations),
-        }))
-      );
-    }
-  }, [spaceId]);
-
   useEffect(() => {
-    loadMessages();
-  }, [loadMessages]);
+    let ignore = false;
+    fetchMessages(spaceId).then((loaded) => {
+      if (!ignore && loaded) setMessages(loaded);
+    });
+    return () => {
+      ignore = true;
+    };
+  }, [spaceId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -184,16 +190,15 @@ export default function ChatPanel({ spaceId }: { spaceId: string }) {
               {msg.role === "assistant" && msg.citations && msg.citations.length > 0 && (
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {msg.citations.map((c) => (
-                    <span
-                      key={c.sourceId}
-                      className="inline-flex items-center gap-1 bg-blue-50 text-blue-700 text-xs px-2 py-0.5 rounded cursor-default"
-                      title={`${c.docName}${c.page ? ` — Page ${c.page}` : ""}\n${c.snippet}`}
-                    >
-                      [{c.sourceId}] {c.docName}
-                      {c.page ? ` p.${c.page}` : ""}
-                    </span>
+                    <CitationBadge key={c.sourceId} citation={c} />
                   ))}
                 </div>
+              )}
+              {msg.role === "assistant" && msg.sourcesChanged && (
+                <p className="mt-1 text-xs text-amber-700">
+                  Some sources of this answer have since been replaced or deleted. Ask again for an
+                  answer from the current documents.
+                </p>
               )}
             </div>
           </div>
@@ -259,6 +264,47 @@ function CitedContent({ text }: { text: string }) {
         return <span key={i}>{part}</span>;
       })}
     </>
+  );
+}
+
+function CitationBadge({ citation: c }: { citation: Citation }) {
+  const location = `${c.docName}${c.page ? ` — Page ${c.page}` : ""}`;
+
+  if (c.status === "deleted") {
+    return (
+      <span
+        className="inline-flex items-center gap-1 bg-gray-100 text-gray-500 text-xs px-2 py-0.5 rounded cursor-default line-through"
+        title="This source document has been deleted."
+      >
+        [{c.sourceId}] {c.docName}
+      </span>
+    );
+  }
+
+  if (c.status === "outdated") {
+    const replacedBy = c.currentVersion ? ` by v${c.currentVersion}` : "";
+    return (
+      <span
+        className="inline-flex items-center gap-1 bg-amber-50 text-amber-800 text-xs px-2 py-0.5 rounded cursor-default"
+        title={`${location}\nFrom version ${c.version ?? "?"}, which has since been replaced${replacedBy}.\n${c.snippet}`}
+      >
+        [{c.sourceId}] {c.docName}
+        {c.page ? ` p.${c.page}` : ""}
+        <span className="font-medium">
+          · v{c.version ?? "?"} replaced{replacedBy}
+        </span>
+      </span>
+    );
+  }
+
+  return (
+    <span
+      className="inline-flex items-center gap-1 bg-blue-50 text-blue-700 text-xs px-2 py-0.5 rounded cursor-default"
+      title={`${location}\n${c.snippet}`}
+    >
+      [{c.sourceId}] {c.docName}
+      {c.page ? ` p.${c.page}` : ""}
+    </span>
   );
 }
 
