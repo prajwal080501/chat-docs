@@ -5,7 +5,8 @@ import { prisma } from "./prisma.js";
 /**
  * Chunk storage and search in Postgres (pgvector + full-text search).
  * Prisma can't read or write the halfvec / tsvector columns, so this module uses raw SQL.
- * Every search is scoped to one space and to fully indexed documents.
+ * Every search is scoped to one space and to the active (fully indexed, not superseded)
+ * version of each document.
  */
 
 /** Must match the halfvec(N) column and the embedding model's output size. */
@@ -28,16 +29,46 @@ export interface ChunkInsert {
   embedding: number[];
 }
 
+export type ActivationResult =
+  /** This version is now the one answering questions; older versions were superseded. */
+  | { activated: true; supersededVersions: number[] }
+  /** A newer version finished first, so this one was superseded immediately. */
+  | { activated: false; newerVersion: number };
+
 /**
- * Replace all chunks of a document and mark it done, in one transaction:
- * a question never sees a half-indexed document or a mix of old and new chunks.
+ * Store a version's chunks and make it the active version of its document, in one transaction:
+ *  - its chunks are inserted and it is marked done;
+ *  - older finished versions of the same document are superseded and their chunks deleted.
+ * Questions therefore see either the old version or the new one, never a mix or a gap.
+ *
+ * A per-document advisory lock serialises activations, so when v2 and v3 are processed
+ * concurrently and v3 finishes first, v2 does not take over when it finishes later.
  */
-export async function replaceDocumentChunks(documentId: string, chunks: ChunkInsert[]) {
+export async function activateVersion(documentId: string, chunks: ChunkInsert[]): Promise<ActivationResult> {
   const vectors = chunks.map((c) => toVector(c.embedding)); // validate before touching the DB
 
-  await prisma.$transaction(
+  return prisma.$transaction(
     async (tx) => {
+      const doc = await tx.document.findUniqueOrThrow({
+        where: { id: documentId },
+        select: { versionGroupId: true, version: true },
+      });
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${doc.versionGroupId}))`;
+
       await tx.chunk.deleteMany({ where: { documentId } });
+
+      const newer = await tx.document.findFirst({
+        where: { versionGroupId: doc.versionGroupId, version: { gt: doc.version }, parseStatus: "done" },
+        orderBy: { version: "desc" },
+        select: { version: true },
+      });
+      if (newer) {
+        await tx.document.update({
+          where: { id: documentId },
+          data: { parseStatus: "done", parseError: null, supersededAt: new Date() },
+        });
+        return { activated: false, newerVersion: newer.version };
+      }
 
       for (let i = 0; i < chunks.length; i += INSERT_BATCH) {
         const rows = chunks.slice(i, i + INSERT_BATCH).map(
@@ -53,8 +84,25 @@ export async function replaceDocumentChunks(documentId: string, chunks: ChunkIns
 
       await tx.document.update({
         where: { id: documentId },
-        data: { parseStatus: "done", parseError: null },
+        data: { parseStatus: "done", parseError: null, supersededAt: null },
       });
+
+      const older = await tx.document.findMany({
+        where: {
+          versionGroupId: doc.versionGroupId,
+          version: { lt: doc.version },
+          parseStatus: "done",
+          supersededAt: null,
+        },
+        select: { id: true, version: true },
+      });
+      if (older.length) {
+        const ids = older.map((o) => o.id);
+        await tx.chunk.deleteMany({ where: { documentId: { in: ids } } });
+        await tx.document.updateMany({ where: { id: { in: ids } }, data: { supersededAt: new Date() } });
+      }
+
+      return { activated: true, supersededVersions: older.map((o) => o.version) };
     },
     { timeout: 120_000 }
   );
@@ -77,7 +125,9 @@ export interface KeywordHit extends ChunkHit {
 
 /** Number of searchable chunks in a space. */
 export function countSearchableChunks(spaceId: string): Promise<number> {
-  return prisma.chunk.count({ where: { document: { spaceId, parseStatus: "done" } } });
+  return prisma.chunk.count({
+    where: { document: { spaceId, parseStatus: "done", supersededAt: null } },
+  });
 }
 
 /**
@@ -101,7 +151,8 @@ export async function vectorSearch(
                c."embedding" <=> ${v}::halfvec AS distance
         FROM "Chunk" c
         WHERE c."documentId" IN (
-          SELECT "id" FROM "Document" WHERE "spaceId" = ${spaceId} AND "parseStatus" = 'done'
+          SELECT "id" FROM "Document"
+          WHERE "spaceId" = ${spaceId} AND "parseStatus" = 'done' AND "supersededAt" IS NULL
         )
         ORDER BY c."embedding" <=> ${v}::halfvec
         LIMIT ${limit}
@@ -145,7 +196,8 @@ export async function keywordSearch(
     FROM "Chunk" c
     JOIN "Document" d ON d."id" = c."documentId"
     CROSS JOIN query
-    WHERE d."spaceId" = ${spaceId} AND d."parseStatus" = 'done' AND c."tsv" @@ query.q
+    WHERE d."spaceId" = ${spaceId} AND d."parseStatus" = 'done' AND d."supersededAt" IS NULL
+      AND c."tsv" @@ query.q
     ORDER BY score DESC
     LIMIT ${limit}`;
 

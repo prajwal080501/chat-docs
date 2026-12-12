@@ -1,7 +1,7 @@
 /**
  * Re-chunk and re-embed documents from their stored parse output (no LlamaParse cost).
  * Run after changing the chunker or embedding model:
- *   npm run reindex -w apps/api            # all parsed documents
+ *   npm run reindex -w apps/api            # active version of every parsed document
  *   npm run reindex -w apps/api -- <docId> # one document
  */
 import { prisma } from "../lib/prisma.js";
@@ -9,7 +9,7 @@ import { reindexDocument } from "../ingest/pipeline.js";
 
 const ids = process.argv.slice(2);
 const docs = await prisma.document.findMany({
-  where: ids.length ? { id: { in: ids } } : { textContent: { not: "" } },
+  where: ids.length ? { id: { in: ids } } : { textContent: { not: "" }, supersededAt: null },
   select: { id: true, name: true },
 });
 

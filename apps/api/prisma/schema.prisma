@@ -35,8 +35,19 @@ model Document {
   parseError  String?
   spaceId     String
   createdAt   DateTime @default(now())
+  /// All versions of one logical document share a versionGroupId; each upload is one row.
+  versionGroupId String    @default(cuid())
+  version        Int       @default(1)
+  /// Set when a newer version of the same document finished indexing. Superseded rows keep
+  /// their file and parse output for history, but have no chunks and are never searched.
+  supersededAt   DateTime?
+  /// sha256 of the uploaded file, used to skip re-uploads of an identical version.
+  contentHash    String?
   space       Space    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
   chunks      Chunk[]
+
+  @@unique([versionGroupId, version])
+  @@index([spaceId, versionGroupId])
 }
 
 model Chunk {

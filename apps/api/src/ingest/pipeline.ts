@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { prisma } from "../lib/prisma.js";
 import { embedTexts } from "../lib/embeddings.js";
-import { replaceDocumentChunks } from "../lib/vectorStore.js";
+import { activateVersion } from "../lib/vectorStore.js";
 import { chunkMarkdown, parsePdf, tableFacts, type RawChunk } from "../parser/index.js";
 
 /**
@@ -44,8 +44,8 @@ export async function indexDocument(documentId: string, docName: string, markdow
     ? await embedTexts(chunks.map((c) => embeddingText(docName, c)), docName)
     : [];
 
-  // Old chunks disappear in the same transaction the new ones appear (pgvector, see vectorStore.ts).
-  await replaceDocumentChunks(
+  // The new chunks appear and older versions' chunks disappear in one transaction (see vectorStore.ts).
+  const result = await activateVersion(
     documentId,
     chunks.map((c, i) => ({
       pageNumber: c.pageNumber,
@@ -57,7 +57,14 @@ export async function indexDocument(documentId: string, docName: string, markdow
   );
 
   const kvCount = chunks.reduce((n, c) => n + c.metadata.kv.length, 0);
-  console.log(`Indexed ${docName}: ${chunks.length} chunks, ${kvCount} key-value pairs`);
+  console.log(
+    `Indexed ${docName}: ${chunks.length} chunks, ${kvCount} key-value pairs. ` +
+      (result.activated
+        ? result.supersededVersions.length
+          ? `Now active; superseded version(s) ${result.supersededVersions.join(", ")}.`
+          : "Now active."
+        : `Not activated: newer version ${result.newerVersion} is already active.`)
+  );
 }
 
 /** Full ingestion of a freshly uploaded file. Never throws; failures are recorded on the document. */

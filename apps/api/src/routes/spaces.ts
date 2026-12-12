@@ -11,9 +11,25 @@ spacesRouter.get("/", async (req, res) => {
   const spaces = await prisma.space.findMany({
     where: { userId: req.session!.userId },
     orderBy: { createdAt: "desc" },
-    include: { _count: { select: { documents: true, messages: true } } },
+    include: { _count: { select: { messages: true } } },
   });
-  res.json(spaces);
+
+  // Count documents, not version rows: all versions of a document share a versionGroupId.
+  const groups = spaces.length
+    ? await prisma.document.groupBy({
+        by: ["spaceId", "versionGroupId"],
+        where: { spaceId: { in: spaces.map((s) => s.id) } },
+      })
+    : [];
+  const docsPerSpace = new Map<string, number>();
+  for (const g of groups) docsPerSpace.set(g.spaceId, (docsPerSpace.get(g.spaceId) ?? 0) + 1);
+
+  res.json(
+    spaces.map((s) => ({
+      ...s,
+      _count: { documents: docsPerSpace.get(s.id) ?? 0, messages: s._count.messages },
+    }))
+  );
 });
 
 spacesRouter.post("/", async (req, res) => {

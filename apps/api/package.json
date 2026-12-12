@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "db:migrate": "prisma migrate dev",
     "reindex": "tsx --env-file=../../.env src/scripts/reindex.ts",
+    "check:versioning": "tsx --env-file=../../.env src/scripts/check-versioning.ts",
     "db:generate": "prisma generate",
     "postinstall": "prisma generate"
   },
