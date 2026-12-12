@@ -100,7 +100,8 @@ documentsRouter.post("/", upload.single("file"), async (req: Request<{ id: strin
     res.status(400).json({ error: "No file uploaded" });
     return;
   }
-  if (!file.originalname.toLowerCase().endsWith(".pdf")) {
+  // Check the content, not just the name: a renamed file would otherwise fail later, at the parser.
+  if (!file.originalname.toLowerCase().endsWith(".pdf") || !file.buffer.subarray(0, 1024).includes("%PDF-")) {
     res.status(400).json({ error: "Only PDF files are supported" });
     return;
   }

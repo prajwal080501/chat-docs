@@ -159,6 +159,11 @@ try {
   const outsiderCookie = `token=${await signToken({ userId: outsider.id, email: outsider.email })}`;
   const denied = await fetch(`${API}/api/spaces/${space.id}/documents`, { headers: { cookie: outsiderCookie } });
   check(denied.status === 404, `another user gets 404 (got ${denied.status})`);
+
+  const fake = new FormData();
+  fake.append("file", new Blob(["just text, not a PDF"], { type: "application/pdf" }), "renamed.pdf");
+  const rejected = await api("/documents", { method: "POST", body: fake });
+  check(rejected.status === 400, `a non-PDF named .pdf is rejected (got ${rejected.status})`);
   await p.user.delete({ where: { id: outsider.id } });
 
   // 8. Deleting a document redacts every answer generated from it, cited or not.
@@ -218,5 +223,5 @@ try {
   await p.$disconnect();
 }
 
-console.log(failures ? `\n${failures} check(s) failed` : "\nAll versioning checks passed");
+console.log(failures ? `\n${failures} check(s) failed` : "\nAll checks passed");
 process.exit(failures ? 1 : 0);
