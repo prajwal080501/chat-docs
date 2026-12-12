@@ -1,36 +1,138 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Chat Docs
 
-## Getting Started
+Sign up, create a space, upload PDFs, and ask questions in plain language. Every answer cites the page it came from, and the app says "not found" rather than guess.
 
-First, run the development server:
+TypeScript throughout: Next.js 16 + Tailwind (`apps/web`), Express 5 (`apps/api`), Postgres 16 with pgvector. The RAG pipeline is built from scratch: no LangChain, LlamaIndex query engine or chat-with-docs template. External services are LlamaParse (PDF → Markdown) and Gemini (embeddings and answers).
+
+## Run it
+
+You need Docker, a [Gemini API key](https://aistudio.google.com/apikey) and a [LlamaCloud API key](https://cloud.llamaindex.ai).
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env      # fill in GEMINI_API_KEY, LLAMA_CLOUD_API_KEY, JWT_SECRET
+docker compose up --build # or: npm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000. This starts Postgres, the API (which applies migrations on start) and the web app.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+For development with hot reload (Node 22+):
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run setup   # install, start Postgres in Docker, apply migrations
+npm run dev     # API on :4000, web on :3000
+```
 
-## Learn More
+Checks:
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm run check:e2e -w apps/api   # 24 checks against the running API: versions, deletion, access, uploads
+npm run eval:pdfs -w apps/api -- <pdf folder> <report.md>   # accuracy on real PDFs (see "Testing")
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## What users asked for, and what the app does
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Users said | What the app does |
+|---|---|
+| "A wrong answer is worse than no answer, and I need to see where each answer came from." | A confidence gate refuses before calling the LLM when nothing in the documents is close enough. The prompt allows only the sources it is given and requires "Not found in your documents." otherwise. Every sentence carries a citation like `[S1]`, and citations that don't match a source that was sent are removed. Clicking a citation opens the PDF at that page. |
+| "My documents are private." | Every space belongs to one user. Every `/spaces/:id/*` route checks ownership and returns 404 to anyone else. Search always runs inside one space. Login uses bcrypt and an httpOnly JWT cookie. LlamaCloud's copy of the file and the parse job are deleted as soon as parsing finishes. |
+| "I can't have answers coming from the old version." | Uploading a file with the same name, or clicking "New version", creates version N+1. The old version keeps answering until the new one is fully indexed. The switch happens in one transaction, after which the old version's chunks are gone and it can never be searched. Older answers that cited the old version show "v1 replaced by v2". An identical re-upload is detected by hash and skipped. |
+| "My files are long PDFs full of tables." | LlamaParse turns PDFs into Markdown, keeping tables. The cleaner converts HTML tables to Markdown and strips repeated headers and footers. The chunker never splits a table mid-row. When a table is too large for one chunk, every piece repeats the header row and the table's caption. Table rows are also embedded as `key: value` facts. Page markers give each chunk an exact page number. |
+| "Half my documents were written by other people." | After upload, each document gets a 2–3 sentence summary and up to 4 questions it can answer. Clicking a question asks it. Document text is fenced as untrusted data in every prompt. The summary prompt is told to point out instructions aimed at an AI. |
+| "When I delete something, I expect it to be gone." | Deleting a document removes every version: rows, chunks, embeddings and files on disk. It also redacts every past answer that used the document, whether it cited it or not. The text is replaced and the citation snippets are cleared. Deleting a space removes its upload folder too. |
 
-## Deploy on Vercel
+## How it works
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```
+Upload ─► LlamaParse ─► clean ─► chunk ─► embed ─────────────► Postgres (pgvector + full-text)
+ (PDF)    (Markdown,    (tables,  (sections,  (gemini-embedding-001,
+           pages)        headers)  ≤2000 chars, 3072 dims)
+                                   key-values)  └─► summary + questions (1 small Gemini call)
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Question ─► embed ─► vector search ─┐
+                 └─► keyword search ─┴─► fuse (RRF) ─► confidence gate ─► Gemini answer ─► validate citations
+                                                        │                  (streamed)
+                                                        └─ below threshold: "couldn't find this", no LLM call
+```
+
+**Ingestion** (`apps/api/src/parser`, `src/ingest/pipeline.ts`) runs in the background after upload, and the UI polls its status. The only paid calls are the parse (once per file), the embeddings, and one summary call. Chunking and key-value extraction are plain code. `npm run reindex` re-chunks and re-embeds from the stored parse output without parsing again.
+
+**Retrieval** (`src/lib/retrieval.ts`, `src/lib/vectorStore.ts`) runs entirely in Postgres:
+- an HNSW index on `halfvec(3072)` for cosine similarity;
+- a generated `tsvector` column with a GIN index for keyword matches. This catches exact terms that embeddings blur, such as amounts, form numbers and names.
+
+The two lists are merged with Reciprocal Rank Fusion, and up to 6 chunks (12k chars) go to the model. Both searches only see versions that are fully indexed and not superseded.
+
+**The gate** passes if the best chunk has cosine similarity ≥ 0.6, or if one chunk contains ≥ 60% of the question's terms. Otherwise the user gets "I couldn't find this in your documents" without any LLM call.
+
+**Answering** (`src/lib/gemini.ts`) is one streamed call to `gemini-3.8-flash` at temperature 0.1, given numbered `<source>` blocks and the last few turns. Short follow-ups ("and the bonus?") are detected with a heuristic and searched together with the previous question.
+
+**Data model**: `User → Space → Document (one row per version) → Chunk`, plus `ChatMessage`. Each answer stores its citations and the IDs of every document it was built from, which is what makes deletion redaction exact.
+
+## Decisions and trade-offs
+
+- **The LLM only writes the answer.** Parsing, chunking, key-value extraction, search, fusion and the gate are code and SQL. Each question costs one embedding and at most one generation. Every step can be inspected: "View parsed content" shows exactly what was indexed. The cost is that I skipped LLM query rewriting and reranking (below).
+- **Refusing is a feature.** The gate runs before the LLM, so a question about something not in the documents costs nothing and can't produce a confident guess. Thresholds were set from measured scores, not picked (see Testing). Questions that are related but unanswerable ("How many parameters does GPT-4 have?" against the BERT paper) score like real questions. No threshold can separate them, so the prompt's "Not found" rule is the second line of defence.
+- **Hybrid search, not vectors alone.** Embeddings are weak on exact values like "INR 1,20,00,000" or "Form 941". Full-text search catches them, and RRF merges the two without having to normalize scores.
+- **Versions are rows, not overwrites.** Keeping each upload as a row lets the old version keep answering while the new one processes. It also allows history, and lets old answers say "this came from v1". Superseded versions keep their file and parse output for history but have no chunks, so they can't be retrieved. An advisory lock per document handles two versions finishing out of order (v3 finishing after v4 does not replace v4).
+- **Citation status is computed when history is read, not stored.** "Current / replaced / deleted" stays correct no matter what happens after the answer was given.
+- **Deletion redacts answers instead of deleting conversations.** The question stays, so the thread still makes sense. The answer is replaced with "removed because a document it was based on has been deleted". Answers built on other documents are untouched.
+- **LlamaParse over local parsing.** Open-source PDF-to-text tools flatten tables and interleave two-column text. Parsing a page costs money, so the parse output is stored and reused for reindexing. The `cost_effective` tier is the default and is configurable.
+- **pgvector over a separate vector DB.** One database means version switches and deletions are transactional across documents, chunks and embeddings. That makes the version-switch and deletion guarantees much easier to keep.
+- **Next.js proxies `/api/*` to Express**, so the auth cookie stays same-origin and the browser never talks to the API directly.
+
+## Testing
+
+- `npm run check:e2e -w apps/api` uses a throwaway user against the running API. Its 24 checks cover:
+  - answers never come from a version that is processing or replaced, and out-of-order finishes are handled;
+  - identical re-uploads are skipped and history is ordered;
+  - deletion removes all versions and redacts exactly the right answers, with no stored message still containing the deleted figures;
+  - another user gets 404;
+  - fake PDFs are rejected;
+  - summaries are generated;
+  - split tables keep their caption.
+- `npm run eval:pdfs -w apps/api` uploads real PDFs and asks questions with known answers plus off-topic ones. It logs the gate scores for each question. Results on three deliberately messy public PDFs:
+
+| Document | Why it's hard | Questions | Result |
+|---|---|---|---|
+| BERT paper (arXiv 1810.04805, 16 pages) | two-column layout, results tables | 4 | 4 correct |
+| IRS Publication 15 (59 pages) | long, two-column, rate tables | 4 | 4 correct |
+| Federal Reserve H.8 (22 pages) | almost entirely wide numeric tables | 3 | 3 correct |
+| Off-topic and near-miss questions | e.g. "capital of France", "GPT-4 parameters", "US unemployment rate" | 6 | 6 refused (3 at the gate, 3 by the model) |
+
+Answerable questions scored 0.70–0.81 cosine. Unrelated ones scored 0.53–0.55, and related-but-unanswerable ones 0.58–0.67. The first run found a real bug: H.8 "total assets, 2023" was refused because the piece of a split table holding that row had lost its title ("percent change, annual rate") and lost out to the same row in ten other tables. Repeating captions on split tables fixed it.
+
+## What I chose not to build, and why
+
+- **Formats other than PDF** (DOCX, HTML, images). Users described PDFs, and doing one format well beat doing several badly.
+- **LLM query rewriting and reranking.** Both were planned (`guidelines/querying.md`). Each would add an LLM call per question. Measured retrieval was already right on every eval question, so a heuristic handles follow-ups instead. Reranking is the first thing I'd add if retrieval misses show up.
+- **A job queue.** Ingestion runs in the API process, and anything left mid-pipeline is resumed on restart. That's fine for one instance; a real deployment needs a queue with concurrency limits.
+- **Sharing spaces, teams, roles.** Privacy was the clearer requirement, and sharing makes "nobody else can see it" much harder to guarantee.
+- **Password reset, email verification, OAuth.** Standard work with no bearing on the RAG problem.
+- **Markdown rendering in answers.** Answers show as plain text, so `**bold**` and parser artifacts like `<sub>` appear as written.
+- **Deployment.** One Docker command runs everything locally.
+
+## Biggest risks
+
+1. **Plausible answers to related-but-unanswerable questions.** The gate stops unrelated questions. For related ones, the app relies on the model obeying "only use the sources". The eval refused all of them, but six questions don't prove it. Thresholds are calibrated on a handful of documents and only hold for this embedding model.
+2. **Third parties see document content.** LlamaCloud receives the file, and Google receives chunks for embedding and answering. The LlamaCloud copy is deleted after parsing, but retention on Google's side depends on the Gemini API terms for the key's tier. For sensitive documents that is a contract question, not a code one.
+3. **Prompt injection is reduced, not solved.** Documents are fenced and labelled as data, and the summary flags AI-directed instructions. A well-crafted document can still steer an answer, even though the answer cannot leave the user's own space.
+4. **Answers are only as good as the parse.** Scanned pages, charts and unusual layouts can produce wrong Markdown, and nothing measures parse quality. "View parsed content" lets a user check, but most won't.
+5. **"Delete" doesn't reach backups and logs.** Database backups and provider-side logs keep data for their own retention periods.
+6. **Cost and abuse.** There are no rate limits or quotas. Uploads can be 50 MB, and parsing is billed per page.
+
+## AI setup
+
+Built with Claude Code.
+- [`CLAUDE.md`](CLAUDE.md) holds the project rules the assistant worked under.
+- [`guidelines/`](guidelines/) holds the main prompts I wrote for each stage: app setup, parser, chunking, querying.
+- [`apps/web/AGENTS.md`](apps/web/AGENTS.md) is the Next.js-provided rule to read the bundled docs for this Next.js version.
+
+### Where the AI was wrong, and how I caught it
+
+**The confidence gate let everything through.** The first generated gate compared the fused RRF score against a threshold of 0.01. It looked reasonable: a function named `passesConfidenceGate` with a minimum score. But an RRF score is `1/(60 + rank)`, so the top result always scores at least 1/61 ≈ 0.016. The gate could never refuse anything, and the "wrong answer is worse than none" guarantee existed only in name. It was caught in review, by asking what range of values the gate actually sees, not by a failing test. A happy-path demo would never have shown it, because good questions pass either way. The fix was to gate on raw cosine similarity and keyword coverage, which mean something on their own. I then calibrated the thresholds by logging scores for real and off-topic questions (see Testing). Since then, every claim of "this protects the user" gets a test that tries to break it.
+
+Other mistakes caught along the way:
+- **Prisma would have dropped the vector index.** `prisma migrate dev` would have dropped the HNSW index and the generated full-text column, because Prisma didn't know about them. I caught it with a drift check that must print an empty migration.
+- **Retired models.** The AI picked Gemini 2.0 models that had been retired. They failed with 404s at runtime.
+- **Thinking tokens cut off output.** Thinking tokens count against `maxOutputTokens`, and that cut off 1 in 6 summary JSONs. It also cut off at least one stored chat answer, found from a dangling `*` in a screenshot.
+- **A destructive command.** The AI tried to point a Prisma shadow database at the dev database, which would have reset it. Claude Code's permission check blocked it.
