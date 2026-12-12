@@ -31,7 +31,8 @@ services:
       postgres:
         condition: service_healthy
     volumes:
-      - uploads:/app/apps/api/uploads
+      # Same folder as `npm run dev`, so both modes see the same files as they share the database.
+      - ./apps/api/uploads:/app/apps/api/uploads
 
   web:
     build:
@@ -48,4 +49,3 @@ services:
 
 volumes:
   pgdata:
-  uploads:
