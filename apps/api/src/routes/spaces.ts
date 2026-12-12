@@ -1,0 +1,52 @@
+import { Router, type Request, type Response, type NextFunction } from "express";
+import { prisma } from "../lib/prisma.js";
+import { requireAuth } from "../middleware/requireAuth.js";
+import { documentsRouter } from "./documents.js";
+import { chatRouter } from "./chat.js";
+
+export const spacesRouter = Router();
+spacesRouter.use(requireAuth);
+
+spacesRouter.get("/", async (req, res) => {
+  const spaces = await prisma.space.findMany({
+    where: { userId: req.session!.userId },
+    orderBy: { createdAt: "desc" },
+    include: { _count: { select: { documents: true, messages: true } } },
+  });
+  res.json(spaces);
+});
+
+spacesRouter.post("/", async (req, res) => {
+  const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+  if (!name) {
+    res.status(400).json({ error: "Name is required" });
+    return;
+  }
+  const space = await prisma.space.create({
+    data: { name, userId: req.session!.userId },
+  });
+  res.status(201).json(space);
+});
+
+/**
+ * Ownership guard for every /spaces/:id/* route: the space must belong to the
+ * logged-in user, otherwise respond 404 (not 403, so we don't leak existence).
+ */
+async function loadOwnedSpace(req: Request, res: Response, next: NextFunction) {
+  const space = await prisma.space.findFirst({
+    where: { id: req.params.id as string, userId: req.session!.userId },
+  });
+  if (!space) {
+    res.status(404).json({ error: "Space not found" });
+    return;
+  }
+  next();
+}
+
+spacesRouter.delete("/:id", loadOwnedSpace, async (req, res) => {
+  await prisma.space.delete({ where: { id: req.params.id } });
+  res.json({ success: true });
+});
+
+spacesRouter.use("/:id/documents", loadOwnedSpace, documentsRouter);
+spacesRouter.use("/:id/chat", loadOwnedSpace, chatRouter);

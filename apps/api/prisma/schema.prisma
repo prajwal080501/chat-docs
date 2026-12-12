@@ -1,0 +1,74 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String?
+  createdAt    DateTime @default(now())
+  spaces       Space[]
+}
+
+model Space {
+  id        String        @id @default(cuid())
+  name      String
+  userId    String
+  createdAt DateTime      @default(now())
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documents Document[]
+  messages  ChatMessage[]
+}
+
+model Document {
+  id          String   @id @default(cuid())
+  name        String
+  filePath    String
+  textContent String   @default("") @db.Text
+  parseStatus String   @default("pending") // pending | parsing | chunking | done | failed
+  parseError  String?
+  spaceId     String
+  createdAt   DateTime @default(now())
+  space       Space    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  chunks      Chunk[]
+}
+
+model Chunk {
+  id         String   @id @default(cuid())
+  documentId String
+  pageNumber Int?
+  heading    String?
+  content    String   @db.Text
+  metadata   Json     @default("{}")
+  /// pgvector, written and searched with raw SQL (see src/lib/vectorStore.ts).
+  /// halfvec: HNSW indexes cap plain `vector` at 2000 dims; halfvec allows 4000 at half the storage.
+  embedding  Unsupported("halfvec(3072)")?
+  /// Full-text search vector: a Postgres GENERATED column from heading + content (see the
+  /// pgvector_chunks migration). Prisma reads the generation expression as a default, so it is
+  /// mirrored here verbatim; otherwise `migrate dev` tries to drop it.
+  tsv        Unsupported("tsvector")? @default(dbgenerated("to_tsvector('english'::regconfig, regexp_replace(((COALESCE(heading, ''::text) || ' '::text) || content), '(\\d)[,.](?=\\d)'::text, '\\1'::text, 'g'::text))"))
+  createdAt  DateTime @default(now())
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId])
+  @@index([tsv], type: Gin)
+  /// HNSW (halfvec_cosine_ops) index created in raw SQL. Prisma cannot express HNSW, but declaring
+  /// the index by name stops `migrate dev` from dropping it.
+  @@index([embedding], map: "Chunk_embedding_hnsw_idx")
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  role      String
+  content   String   @db.Text
+  citations Json     @default("[]") // [{ sourceId, chunkId, documentId, docName, page, snippet }]
+  spaceId   String
+  createdAt DateTime @default(now())
+  space     Space    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+}
