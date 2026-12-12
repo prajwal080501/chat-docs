@@ -68,12 +68,18 @@ export function reciprocalRankFusion(...lists: ChunkHit[][]): ChunkHit[] {
 /**
  * Minimum cosine similarity between the question and the best chunk.
  * Below it, we answer "not found" without calling the LLM at all.
- * Calibrate with real documents: too high refuses good questions, too low lets guesses through.
+ * Calibrated on an offer letter, a two-column paper, a 59-page tax guide and a table-heavy
+ * statistical release (gemini-embedding-001): answerable questions scored 0.63-0.81, unrelated
+ * ones 0.53-0.55. Related-but-unanswerable ones (0.58-0.67) can't be separated by score; the
+ * prompt's "Not found in your documents." rule handles those.
  */
-export const MIN_SIMILARITY = Number(process.env.RAG_MIN_SIMILARITY ?? 0.55);
+export const MIN_SIMILARITY = Number(process.env.RAG_MIN_SIMILARITY ?? 0.6);
 
-/** Minimum share of the question's terms that one chunk must contain to count as a keyword match. */
-const MIN_KEYWORD_COVERAGE = 0.5;
+/**
+ * Minimum share of the question's terms that one chunk must contain to count as a keyword match.
+ * Above one half, so a two-term question ("capital of France") needs both terms, not just one.
+ */
+const MIN_KEYWORD_COVERAGE = 0.6;
 
 /** Pass if the best chunk is semantically close enough, or a chunk contains most of the question's terms. */
 export function passesConfidenceGate({ semantic, keyword }: RetrievalResult): boolean {

@@ -18,6 +18,8 @@ export interface RawChunk {
 const MAX_CHARS = 2000;
 /** Chunks smaller than this are merged into a neighbour on the same page. */
 const MIN_CHARS = 200;
+/** A split table's caption (title, units, date) is repeated on every piece, up to this size. */
+const MAX_CAPTION = 400;
 
 const PAGE_MARKER = /<!--\s*page:\s*(\d+)\s*-->/g;
 
@@ -37,6 +39,8 @@ function splitPages(markdown: string): { page: number; text: string }[] {
 interface Block {
   text: string;
   isTable: boolean;
+  /** For tables too big for one chunk: the short lines above it, repeated on every piece. */
+  caption?: string;
 }
 
 /** Paragraphs and tables. A table is always a single block. */
@@ -67,13 +71,39 @@ function toBlocks(text: string): Block[] {
   return blocks;
 }
 
-/** Split an oversized block. Tables split by rows, repeating the header rows. */
+/**
+ * A big table is split into several chunks, and only the first would sit next to its title.
+ * Without "Table 1 ... percent change, annual rate", a piece holding the row "Total assets | 1.4"
+ * is indistinguishable from the same row in other tables of the document (in dollars, say).
+ * So short paragraphs right above an oversized table move into it as a caption.
+ */
+function attachCaptions(blocks: Block[]): Block[] {
+  const out: Block[] = [];
+  for (const block of blocks) {
+    if (!block.isTable || block.text.length <= MAX_CHARS) {
+      out.push(block);
+      continue;
+    }
+    const caption: Block[] = [];
+    let size = 0;
+    while (out.length && caption.length < 3) {
+      const prev = out[out.length - 1];
+      if (prev.isTable || /^#{1,6}\s/.test(prev.text) || size + prev.text.length > MAX_CAPTION) break;
+      size += prev.text.length;
+      caption.unshift(out.pop()!);
+    }
+    out.push(caption.length ? { ...block, caption: caption.map((b) => b.text).join("\n") } : block);
+  }
+  return out;
+}
+
+/** Split an oversized block. Tables split by rows, repeating the caption and header rows. */
 function splitOversized(block: Block): Block[] {
   if (block.text.length <= MAX_CHARS) return [block];
 
   if (block.isTable) {
     const [header, separator, ...rows] = block.text.split("\n");
-    const head = `${header}\n${separator}`;
+    const head = `${block.caption ? `${block.caption}\n\n` : ""}${header}\n${separator}`;
     const parts: Block[] = [];
     let current: string[] = [];
     for (const row of rows) {
@@ -173,7 +203,7 @@ export function chunkMarkdown(markdown: string): RawChunk[] {
   for (const section of toSections(pages)) {
     let current: Block[] = [];
     let size = 0;
-    for (const block of section.blocks.flatMap(splitOversized)) {
+    for (const block of attachCaptions(section.blocks).flatMap(splitOversized)) {
       if (current.length && size + block.text.length > MAX_CHARS) {
         packed.push({ page: section.page, heading: section.heading, blocks: current });
         current = [];

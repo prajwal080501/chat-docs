@@ -13,6 +13,7 @@
     "reindex": "tsx --env-file=../../.env src/scripts/reindex.ts",
     "summarize": "tsx --env-file=../../.env src/scripts/summarize.ts",
     "check:e2e": "tsx --env-file=../../.env src/scripts/check-e2e.ts",
+    "eval:pdfs": "tsx --env-file=../../.env src/scripts/eval-pdfs.ts",
     "db:generate": "prisma generate",
     "postinstall": "prisma generate"
   },

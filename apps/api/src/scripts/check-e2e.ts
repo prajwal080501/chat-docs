@@ -15,6 +15,7 @@ import { signToken } from "../lib/auth.js";
 import { indexDocument } from "../ingest/pipeline.js";
 import { hybridSearch } from "../lib/retrieval.js";
 import { REDACTED_ANSWER } from "../lib/citations.js";
+import { chunkMarkdown } from "../parser/index.js";
 
 const API = process.env.API_URL ?? "http://localhost:4000";
 const p = new PrismaClient();
@@ -201,6 +202,17 @@ try {
   writeFileSync(path.join(dir, "probe.pdf"), "x");
   const delSpace = await fetch(`${API}/api/spaces/${space.id}`, { method: "DELETE", headers: { cookie } });
   check(delSpace.ok && !existsSync(dir), "deleting a space removes its upload folder");
+
+  // 10. A table too big for one chunk keeps its caption (title, units) on every piece.
+  const rows = Array.from({ length: 60 }, (_, i) => `| Row ${i} total assets | ${i}.5 | ${i}.9 |`).join("\n");
+  const pieces = chunkMarkdown(
+    `<!-- page: 1 -->\n\n## Release\n\n**Table 1. Bank assets**\n\nPercent change, annual rate\n\n` +
+      `| Account | 2023 | 2024 |\n| --- | --- | --- |\n${rows}`
+  ).filter((c) => c.content.includes("| Row "));
+  check(
+    pieces.length > 1 && pieces.every((c) => c.content.includes("Percent change, annual rate") && c.content.includes("| Account |")),
+    `split table: all ${pieces.length} pieces carry the caption and header row`
+  );
 } finally {
   await p.user.delete({ where: { id: user.id } }); // cascades to space, documents, chunks, messages
   await p.$disconnect();
