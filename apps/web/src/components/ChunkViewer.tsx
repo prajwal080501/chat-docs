@@ -39,16 +39,16 @@ export default function ChunkViewer({
   }, [spaceId, docId]);
 
   return (
-    <Modal onClose={onClose} className="flex h-[88vh] max-w-4xl flex-col overflow-hidden">
+    <Modal onClose={onClose} className="flex h-full max-h-[56rem] max-w-4xl flex-col overflow-hidden">
       <ModalHeader
         title={docName}
         subtitle={loading ? "Loading…" : `${chunks.length} chunks: exactly what search and answers can see`}
         onClose={onClose}
       />
-        <div className="scroll-thin flex-1 space-y-3 overflow-y-auto bg-slate-50/60 p-4">
+        <div className="flex-1 space-y-5 overflow-y-auto bg-slate-50/70 px-6 py-6">
           {loading ? (
             [0, 1, 2].map((i) => (
-              <div key={i} className="rounded-xl border border-slate-200 bg-white p-4">
+              <div key={i} className="rounded-xl border border-slate-200 bg-white p-6">
                 <div className="skeleton mb-3 h-4 w-1/3" />
                 <div className="skeleton mb-2 h-3 w-full" />
                 <div className="skeleton h-3 w-5/6" />
@@ -61,9 +61,9 @@ export default function ChunkViewer({
               <div
                 key={chunk.id}
                 style={{ animationDelay: `${Math.min(idx, 10) * 30}ms` }}
-                className="animate-slide-up rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+                className="animate-slide-up rounded-xl border border-slate-200/80 bg-white p-6 shadow-sm"
               >
-                <div className="flex items-center gap-3 mb-2">
+                <div className="mb-4 flex flex-wrap items-center gap-2">
                   <span className="rounded-md bg-slate-100 text-slate-500 text-xs font-mono px-2 py-0.5 rounded">
                     #{idx + 1}
                   </span>
@@ -85,7 +85,7 @@ export default function ChunkViewer({
                 </div>
 
                 {chunk.metadata?.kv && chunk.metadata.kv.length > 0 && (
-                  <dl className="mb-3 grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-1 rounded bg-yellow-50 p-2 text-xs">
+                  <dl className="mb-4 grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-4 gap-y-1.5 rounded-lg bg-amber-50/70 p-3 text-xs">
                     {chunk.metadata.kv.map((kv, i) => (
                       <div key={`${kv.key}-${i}`} className="contents">
                         <dt className="font-medium text-yellow-800 break-words">{kv.key}</dt>
@@ -95,7 +95,7 @@ export default function ChunkViewer({
                   </dl>
                 )}
 
-                <pre className="text-sm text-slate-700 whitespace-pre-wrap font-sans leading-relaxed">
+                <pre className="text-sm leading-7 text-slate-700 whitespace-pre-wrap font-sans">
                   {chunk.content}
                 </pre>
               </div>

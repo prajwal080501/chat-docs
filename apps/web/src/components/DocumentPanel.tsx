@@ -256,7 +256,7 @@ export default function DocumentPanel({
         </div>
       )}
 
-      <div className="scroll-thin flex-1 overflow-y-auto p-3">
+      <div className="flex-1 overflow-y-auto p-3">
         {docs.length === 0 ? (
           <button
             onClick={() => fileRef.current?.click()}

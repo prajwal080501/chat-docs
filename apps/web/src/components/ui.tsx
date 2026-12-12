@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Icons } from "./icons";
 
 export { Icons };
@@ -16,7 +17,7 @@ export function Spinner({ className = "h-3 w-3" }: { className?: string }) {
   );
 }
 
-/* ---------- Modal: backdrop click and Escape close it; animates in ---------- */
+/* ---------- Modal: rendered on <body>; backdrop click and Escape close it; animates in ---------- */
 
 export function Modal({
   onClose,
@@ -38,9 +39,11 @@ export function Modal({
     };
   }, [onClose]);
 
-  return (
+  // Portal to <body>: an animated or transformed ancestor would otherwise trap the dialog
+  // under the sticky top bar (it creates a new stacking context).
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 px-4 py-6 backdrop-blur-sm animate-fade-in sm:px-8 sm:py-12"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
       role="dialog"
       aria-modal="true"
@@ -48,16 +51,17 @@ export function Modal({
       <div className={`w-full animate-scale-in rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/5 ${className}`}>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
 export function ModalHeader({ title, subtitle, onClose }: { title: ReactNode; subtitle?: ReactNode; onClose: () => void }) {
   return (
-    <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
+    <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
       <div className="min-w-0">
         <h3 className="truncate font-semibold text-slate-900">{title}</h3>
-        {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
+        {subtitle && <p className="mt-1 text-xs text-slate-500">{subtitle}</p>}
       </div>
       <button
         onClick={onClose}

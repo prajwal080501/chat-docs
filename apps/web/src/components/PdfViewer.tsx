@@ -17,7 +17,7 @@ export default function PdfViewer({
   onClose: () => void;
 }) {
   return (
-    <Modal onClose={onClose} className="flex h-[88vh] max-w-5xl flex-col overflow-hidden">
+    <Modal onClose={onClose} className="flex h-full max-h-[56rem] max-w-5xl flex-col overflow-hidden">
       <ModalHeader
         title={docName}
         subtitle={page ? `Opened at page ${page}, where the cited passage is` : undefined}
