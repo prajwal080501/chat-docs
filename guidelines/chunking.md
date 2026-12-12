@@ -1,0 +1,1 @@
+After I upload the pdf file add a stage for chunking and display the parsed content store the chunked data as a key value pair. Split headings and footers and maintain as page numbers as well. use gemini-embeddings api for meaning based search Also use gemini-3.8-flash for llm for activation.

@@ -1,0 +1,2 @@
+Now implement a pdf parser service and connect it to the application web app 
+1. Use llamaparser for parsing pdfs in strctured format. use this so pdf parsed is not garbaled and proper so we cann apply key value haashing to it. 

@@ -1,0 +1,1 @@
+We wrote a parser using llamaparser now connect that to the upload service and parsing whould work as a background activity. 
