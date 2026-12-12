@@ -5,6 +5,7 @@ import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { prisma } from "../lib/prisma.js";
 import { ingestDocument } from "../ingest/pipeline.js";
+import { redactAnswersUsing } from "../lib/citations.js";
 
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 const UPLOAD_ROOT = path.resolve(process.cwd(), "uploads");
@@ -277,7 +278,11 @@ documentsRouter.get("/:docId", async (req: Request<DocParams>, res) => {
   }
 });
 
-/** Delete a document: every version, its files and its chunks. */
+/**
+ * Delete a document: every version, its chunks, its files, and every chat answer that was
+ * generated from it (redacted in the same transaction, so no answer outlives its source).
+ * LlamaCloud keeps no copy: the parser deletes it there right after parsing.
+ */
 documentsRouter.delete("/:docId", async (req: Request<DocParams>, res) => {
   const document = await prisma.document.findFirst({
     where: { id: req.params.docId, spaceId: req.params.id },
@@ -293,11 +298,16 @@ documentsRouter.delete("/:docId", async (req: Request<DocParams>, res) => {
     select: { id: true, filePath: true },
   });
 
+  const versionIds = versions.map((v) => v.id);
   // Rows first (chunks cascade), so the document is unsearchable even if a file delete fails.
-  await prisma.document.deleteMany({ where: { id: { in: versions.map((v) => v.id) } } });
+  const redactedAnswers = await prisma.$transaction(async (tx) => {
+    const redacted = await redactAnswersUsing(tx, req.params.id, versionIds);
+    await tx.document.deleteMany({ where: { id: { in: versionIds } } });
+    return redacted;
+  });
   await Promise.all(
     versions.map((v) => unlink(path.resolve(process.cwd(), v.filePath)).catch(() => {}))
   );
 
-  res.json({ success: true, deletedVersions: versions.length });
+  res.json({ success: true, deletedVersions: versions.length, redactedAnswers });
 });

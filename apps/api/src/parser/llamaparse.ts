@@ -1,5 +1,4 @@
-import LlamaCloud from "@llamaindex/llama-cloud";
-import { Readable } from "stream";
+import LlamaCloud, { toFile } from "@llamaindex/llama-cloud";
 
 const client = new LlamaCloud({
   apiKey: process.env.LLAMA_CLOUD_API_KEY,
@@ -14,32 +13,65 @@ const LLAMAPARSE_TIER = process.env.LLAMAPARSE_TIER ?? "cost_effective";
 /** Marker written between pages so page numbers survive into chunking. */
 export const pageMarker = (page: number) => `<!-- page: ${page} -->`;
 
-/**
- * Parse a PDF into markdown. Pages are separated by explicit page markers
- * (not "---", which is also a legitimate markdown horizontal rule).
- */
-export async function parsePdf(buffer: Buffer, fileName: string): Promise<string> {
-  // Create a ReadStream from the buffer for the upload
-  const stream = Readable.from(buffer) as unknown as import("fs").ReadStream;
-  // Tag the stream with a path so the SDK can derive the file name
-  (stream as unknown as { path: string }).path = fileName;
+export interface ParseReceipt {
+  markdown: string;
+  /** LlamaCloud ids of the uploaded file and parse job, and whether both were deleted there. */
+  remote: { fileId: string; jobId: string | null; deleted: boolean };
+}
 
-  const result = await client.parsing.parse({
-    tier: LLAMAPARSE_TIER,
-    version: "latest",
-    upload_file: stream,
-    expand: ["markdown"],
+/**
+ * Parse a PDF with LlamaCloud and leave no copy behind: the uploaded file and the parse job
+ * (whose results contain the document text) are deleted from LlamaCloud as soon as parsing
+ * finishes, whether it succeeded or not. Our own database is then the only place the content lives,
+ * so deleting a document in the app really deletes it.
+ */
+export async function parseAndForget(buffer: Buffer, fileName: string): Promise<ParseReceipt> {
+  const uploaded = await client.files.create({
+    file: await toFile(buffer, fileName, { type: "application/pdf" }),
+    purpose: "parse",
   });
 
-  // Pages that failed to parse carry an `error` instead of `markdown`,
-  // so log them rather than silently dropping them.
-  const pages = result.markdown?.pages ?? [];
-  return pages
-    .map((p) => {
-      if (!p.success) {
-        console.warn(`LlamaParse failed on page ${p.page_number} of ${fileName}: ${p.error}`);
-      }
-      return `${pageMarker(p.page_number)}\n\n${p.success ? p.markdown : ""}`;
-    })
-    .join("\n\n");
+  let jobId: string | null = null;
+  try {
+    const result = await client.parsing.parse({
+      tier: LLAMAPARSE_TIER,
+      version: "latest",
+      file_id: uploaded.id,
+      expand: ["markdown"],
+    });
+    jobId = result.job.id;
+
+    // Pages are separated by explicit page markers (not "---", which is also a markdown rule).
+    // Pages that failed to parse carry an `error` instead of `markdown`: log, don't drop silently.
+    const markdown = (result.markdown?.pages ?? [])
+      .map((p) => {
+        if (!p.success) {
+          console.warn(`LlamaParse failed on page ${p.page_number} of ${fileName}: ${p.error}`);
+        }
+        return `${pageMarker(p.page_number)}\n\n${p.success ? p.markdown : ""}`;
+      })
+      .join("\n\n");
+
+    return { markdown, remote: { fileId: uploaded.id, jobId, deleted: await deleteRemote(uploaded.id, jobId) } };
+  } catch (err) {
+    await deleteRemote(uploaded.id, jobId);
+    throw err;
+  }
+}
+
+async function deleteRemote(fileId: string, jobId: string | null): Promise<boolean> {
+  const results = await Promise.allSettled([
+    client.files.delete(fileId),
+    ...(jobId ? [client.parsing.delete(jobId)] : []),
+  ]);
+  const failures = results.filter((r) => r.status === "rejected");
+  for (const f of failures) {
+    console.warn(`Could not delete LlamaCloud copy (file ${fileId}, job ${jobId}):`, (f as PromiseRejectedResult).reason);
+  }
+  return failures.length === 0;
+}
+
+/** Parse a PDF into markdown with page markers. */
+export async function parsePdf(buffer: Buffer, fileName: string): Promise<string> {
+  return (await parseAndForget(buffer, fileName)).markdown;
 }

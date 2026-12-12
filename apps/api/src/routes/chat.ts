@@ -8,6 +8,7 @@ import {
   selectContext,
 } from "../lib/retrieval.js";
 import { countSearchableChunks } from "../lib/vectorStore.js";
+import { parseStoredCitations, REDACTED_ANSWER, type StoredCitation } from "../lib/citations.js";
 
 /**
  * Follow-ups like "and the bonus?" don't search well alone. Instead of an LLM rewrite,
@@ -31,26 +32,7 @@ function searchQueryFor(message: string, history: { role: string; content: strin
 
 export const chatRouter = Router({ mergeParams: true });
 
-interface StoredCitation {
-  sourceId: string;
-  chunkId: string;
-  documentId: string;
-  docName: string;
-  page: number | null;
-  snippet: string;
-}
-
 type SourceStatus = "current" | "outdated" | "deleted";
-
-/** Citations were stored as a JSON string inside the Json column; accept both shapes. */
-function parseStoredCitations(raw: unknown): StoredCitation[] {
-  try {
-    const value = typeof raw === "string" ? JSON.parse(raw) : raw;
-    return Array.isArray(value) ? value : [];
-  } catch {
-    return [];
-  }
-}
 
 /**
  * Decide, at read time, whether each citation still points at the version in use.
@@ -108,6 +90,7 @@ chatRouter.get("/", async (req: Request<{ id: string }>, res) => {
       ...m,
       citations: annotated[i],
       sourcesChanged: annotated[i].some((c) => c.status !== "current"),
+      redacted: m.content === REDACTED_ANSWER,
     }))
   );
 });
@@ -234,6 +217,7 @@ chatRouter.post("/", async (req: Request<{ id: string }>, res) => {
         role: "assistant",
         content: cleanedText,
         citations: JSON.stringify(citations),
+        sourceDocumentIds: [...new Set(sources.map((s) => s.documentId))],
         spaceId,
       },
     });

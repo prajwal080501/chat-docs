@@ -1,16 +1,20 @@
 /**
- * End-to-end check of document versioning against the local database and running API.
+ * End-to-end check of versioning, deletion and access control against the local database
+ * and the running API.
  * Creates a throwaway user + space, exercises versioning, then deletes everything it created.
  * Costs a handful of embedding calls; never calls LlamaParse or the chat LLM.
  *
  *   npm run dev                                  # API must be running on :4000
- *   npm run check:versioning -w apps/api
+ *   npm run check:e2e -w apps/api
  */
 import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { signToken } from "../lib/auth.js";
 import { indexDocument } from "../ingest/pipeline.js";
 import { hybridSearch } from "../lib/retrieval.js";
+import { REDACTED_ANSWER } from "../lib/citations.js";
 
 const API = process.env.API_URL ?? "http://localhost:4000";
 const p = new PrismaClient();
@@ -137,8 +141,11 @@ try {
   const del = await (await api(`/documents/${v2.id}`, { method: "DELETE" })).json();
   const left = await p.document.count({ where: { versionGroupId: v1.versionGroupId } });
   check(del.deletedVersions === 4 && left === 0, "delete removes all 4 versions");
-  const afterDelete = await citationState();
-  check(afterDelete === "deleted vnull->vnull changed=true", `old answer's citation marked deleted (${afterDelete})`);
+  const [oldAnswer] = await (await api("/chat")).json();
+  check(
+    oldAnswer.redacted === true && oldAnswer.content === REDACTED_ANSWER && oldAnswer.citations.length === 0,
+    "old answer from the deleted document is redacted"
+  );
 
   // 7. Another user cannot see this space's documents.
   const outsider = await p.user.create({ data: { email: `outsider-${Date.now()}@test.invalid`, passwordHash: "unused" } });
@@ -146,6 +153,48 @@ try {
   const denied = await fetch(`${API}/api/spaces/${space.id}/documents`, { headers: { cookie: outsiderCookie } });
   check(denied.status === 404, `another user gets 404 (got ${denied.status})`);
   await p.user.delete({ where: { id: outsider.id } });
+
+  // 8. Deleting a document redacts every answer generated from it, cited or not.
+  const docA = await createVersion(1);
+  await p.document.update({ where: { id: docA.id }, data: { name: "Contract A.pdf" } });
+  await indexDocument(docA.id, "Contract A.pdf", contract("20,00,000"));
+  const docB = await createVersion(1);
+  await p.document.update({ where: { id: docB.id }, data: { name: "Contract B.pdf" } });
+  await indexDocument(docB.id, "Contract B.pdf", contract("30,00,000"));
+  const cite = (docId: string) =>
+    JSON.stringify([{ sourceId: "S1", chunkId: "x", documentId: docId, docName: "x", page: 1, snippet: "secret" }]);
+  const usedNotCited = await p.chatMessage.create({
+    data: { spaceId: space.id, role: "assistant", content: "Salary is 20,00,000.", citations: "[]", sourceDocumentIds: [docA.id] },
+  });
+  const citedOldStyle = await p.chatMessage.create({
+    data: { spaceId: space.id, role: "assistant", content: "Salary is 20,00,000 [S1].", citations: cite(docA.id) },
+  });
+  const otherDoc = await p.chatMessage.create({
+    data: { spaceId: space.id, role: "assistant", content: "Salary is 30,00,000 [S1].", citations: cite(docB.id), sourceDocumentIds: [docB.id] },
+  });
+  const delA = await (await api(`/documents/${docA.id}`, { method: "DELETE" })).json();
+  check(delA.redactedAnswers === 2, `deleting a document reports 2 redacted answers (got ${delA.redactedAnswers})`);
+  const byId = new Map(
+    ((await (await api("/chat")).json()) as { id: string; content: string; redacted: boolean; citations: unknown[] }[]).map((m) => [m.id, m])
+  );
+  check(
+    byId.get(usedNotCited.id)?.content === REDACTED_ANSWER && byId.get(usedNotCited.id)?.redacted === true,
+    "answer that used the document without citing it is redacted"
+  );
+  check(
+    byId.get(citedOldStyle.id)?.content === REDACTED_ANSWER && byId.get(citedOldStyle.id)?.citations.length === 0,
+    "answer citing the document is redacted, citation snippets cleared"
+  );
+  check(byId.get(otherDoc.id)?.content === "Salary is 30,00,000 [S1].", "answer from another document is untouched");
+  const leftovers = await p.chatMessage.count({ where: { spaceId: space.id, content: { contains: "20,00,000" } } });
+  check(leftovers === 0, "no stored message still contains the deleted document's figures");
+
+  // 9. Deleting a space removes its uploaded files from disk.
+  const dir = path.resolve(process.cwd(), "uploads", space.id);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, "probe.pdf"), "x");
+  const delSpace = await fetch(`${API}/api/spaces/${space.id}`, { method: "DELETE", headers: { cookie } });
+  check(delSpace.ok && !existsSync(dir), "deleting a space removes its upload folder");
 } finally {
   await p.user.delete({ where: { id: user.id } }); // cascades to space, documents, chunks, messages
   await p.$disconnect();

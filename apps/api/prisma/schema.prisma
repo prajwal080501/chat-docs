@@ -79,7 +79,12 @@ model ChatMessage {
   role      String
   content   String   @db.Text
   citations Json     @default("[]") // [{ sourceId, chunkId, documentId, docName, page, snippet }]
+  /// Every document (version) whose text was sent to the LLM for this answer, cited or not.
+  /// Deleting any of them redacts the answer, since it may contain their content.
+  sourceDocumentIds String[] @default([])
   spaceId   String
   createdAt DateTime @default(now())
   space     Space    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+
+  @@index([sourceDocumentIds], type: Gin)
 }

@@ -22,6 +22,8 @@ interface Message {
   citations?: Citation[];
   /** Some cited sources were replaced by a newer version or deleted since this answer. */
   sourcesChanged?: boolean;
+  /** Removed because a document it was based on was deleted. */
+  redacted?: boolean;
   createdAt: string;
 }
 
@@ -182,7 +184,11 @@ export default function ChatPanel({ spaceId }: { spaceId: string }) {
             <div className="max-w-[80%]">
               <div
                 className={`rounded-lg px-4 py-2.5 text-sm whitespace-pre-wrap ${
-                  msg.role === "user" ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-900"
+                  msg.role === "user"
+                    ? "bg-blue-600 text-white"
+                    : msg.redacted
+                      ? "bg-gray-50 text-gray-400 italic border border-dashed border-gray-200"
+                      : "bg-gray-100 text-gray-900"
                 }`}
               >
                 {msg.role === "assistant" ? <CitedContent text={msg.content} /> : msg.content}

@@ -1,3 +1,5 @@
+import { rm } from "node:fs/promises";
+import path from "node:path";
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { prisma } from "../lib/prisma.js";
 import { requireAuth } from "../middleware/requireAuth.js";
@@ -59,8 +61,10 @@ async function loadOwnedSpace(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-spacesRouter.delete("/:id", loadOwnedSpace, async (req, res) => {
+/** Delete a space: its documents, chunks and chat cascade in the database; its files go from disk. */
+spacesRouter.delete("/:id", loadOwnedSpace, async (req: Request<{ id: string }>, res) => {
   await prisma.space.delete({ where: { id: req.params.id } });
+  await rm(path.resolve(process.cwd(), "uploads", req.params.id), { recursive: true, force: true });
   res.json({ success: true });
 });
 
