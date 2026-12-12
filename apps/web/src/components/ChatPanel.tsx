@@ -201,7 +201,7 @@ export default function ChatPanel({
   return (
     <div className={panelClass}>
       <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4">
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm shadow-indigo-500/30">
+        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-600 ring-1 ring-brand-100">
           <Icons.Chat className="h-4 w-4" />
         </span>
         <div>
@@ -210,10 +210,10 @@ export default function ChatPanel({
         </div>
       </div>
 
-      <div className="scroll-thin flex-1 space-y-5 overflow-y-auto bg-gradient-to-b from-white to-slate-50/50 px-5 py-5">
+      <div className="scroll-thin flex-1 space-y-5 overflow-y-auto bg-white px-5 py-5">
         {messages.length === 0 && !streamingText && !sending && (
           <div className="flex h-full animate-fade-in flex-col items-center justify-center px-6 text-center">
-            <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+            <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
               <Icons.Sparkles className="h-7 w-7" />
             </span>
             <h3 className="font-semibold text-slate-900">Ask anything about your documents</h3>
@@ -227,7 +227,7 @@ export default function ChatPanel({
         {messages.map((msg) =>
           msg.role === "user" ? (
             <div key={msg.id} className="flex animate-slide-up justify-end">
-              <div className="max-w-[80%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-gradient-to-br from-indigo-500 to-indigo-600 px-4 py-2.5 text-sm text-white shadow-sm shadow-indigo-500/20">
+              <div className="max-w-[80%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-brand-50 px-4 py-2.5 text-sm text-slate-800 ring-1 ring-brand-100">
                 {msg.content}
               </div>
             </div>
@@ -265,7 +265,7 @@ export default function ChatPanel({
           <AssistantRow>
             <div className="rounded-2xl rounded-tl-md border border-slate-200/70 bg-white px-4 py-3 text-sm leading-relaxed text-slate-800 shadow-sm">
               <CitedContent text={streamingText} citations={[]} onOpenSource={onOpenSource} />
-              <span className="ml-0.5 inline-block h-4 w-0.5 animate-blink bg-indigo-500 align-text-bottom" />
+              <span className="ml-0.5 inline-block h-4 w-0.5 animate-blink bg-brand-500 align-text-bottom" />
             </div>
           </AssistantRow>
         )}
@@ -276,7 +276,7 @@ export default function ChatPanel({
                 {[0, 1, 2].map((i) => (
                   <span
                     key={i}
-                    className="h-1.5 w-1.5 animate-bounce-dot rounded-full bg-indigo-500"
+                    className="h-1.5 w-1.5 animate-bounce-dot rounded-full bg-brand-500"
                     style={{ animationDelay: `${i * 150}ms` }}
                   />
                 ))}
@@ -289,7 +289,7 @@ export default function ChatPanel({
       </div>
 
       <form onSubmit={handleSend} className="border-t border-slate-100 bg-white p-3">
-        <div className="flex items-end gap-2 rounded-2xl border border-slate-200 bg-slate-50/60 p-1.5 pl-4 transition focus-within:border-indigo-300 focus-within:bg-white focus-within:ring-4 focus-within:ring-indigo-500/10">
+        <div className="flex items-end gap-2 rounded-2xl border border-slate-200 bg-slate-50/60 p-1.5 pl-4 transition focus-within:border-brand-300 focus-within:bg-white focus-within:ring-4 focus-within:ring-brand-500/10">
           <textarea
             ref={inputRef}
             rows={1}
@@ -308,7 +308,7 @@ export default function ChatPanel({
           <button
             type="submit"
             disabled={sending || !input.trim()}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-indigo-500 to-indigo-600 text-white shadow-sm transition hover:shadow-md active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-white transition hover:bg-brand-700 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100"
             aria-label="Send"
             title="Send (Enter)"
           >
@@ -324,7 +324,7 @@ export default function ChatPanel({
 function AssistantRow({ children }: { children: ReactNode }) {
   return (
     <div className="flex animate-slide-up items-start gap-2.5">
-      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
         <Icons.Sparkles className="h-3.5 w-3.5" />
       </span>
       <div className="min-w-0 max-w-[85%]">{children}</div>
@@ -382,7 +382,7 @@ function renderInline(text: string, citations: Citation[], onOpenSource: OpenSou
           disabled={!openable}
           onClick={() => c && openCitation(c, onOpenSource)}
           title={c ? `${c.docName}${c.page ? `, page ${c.page}` : ""}` : undefined}
-          className="mx-0.5 inline-flex -translate-y-px items-center rounded-md bg-indigo-100 px-1 align-baseline text-[10px] font-semibold not-italic text-indigo-700 transition enabled:cursor-pointer enabled:hover:bg-indigo-200 disabled:cursor-default"
+          className="mx-0.5 inline-flex -translate-y-px items-center rounded-md bg-brand-100 px-1 align-baseline text-[10px] font-semibold not-italic text-brand-700 transition enabled:cursor-pointer enabled:hover:bg-brand-200 disabled:cursor-default"
         >
           {match[1]}
         </button>
@@ -449,7 +449,7 @@ function CitationBadge({ group, onOpenSource }: { group: CitationGroup; onOpenSo
       className={`${base} hover:-translate-y-px hover:shadow-sm ${
         outdated
           ? "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
-          : "border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:text-indigo-700"
+          : "border-slate-200 bg-white text-slate-600 hover:border-brand-200 hover:text-brand-700"
       }`}
       title={
         outdated
@@ -457,7 +457,7 @@ function CitationBadge({ group, onOpenSource }: { group: CitationGroup; onOpenSo
           : `${location}\n${c.snippet}\n\nClick to open${c.page ? ` at page ${c.page}` : ""}.`
       }
     >
-      <span className="shrink-0 rounded bg-indigo-100 px-1 text-[10px] font-semibold text-indigo-700">{ids}</span>
+      <span className="shrink-0 rounded bg-brand-100 px-1 text-[10px] font-semibold text-brand-700">{ids}</span>
       <span className="max-w-[14rem] truncate">{name}</span>
       {c.page ? <span className="shrink-0 text-slate-400">p.{c.page}</span> : null}
       {outdated && (

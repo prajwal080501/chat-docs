@@ -245,7 +245,7 @@ export default function DocumentPanel({
           className={`mx-4 mt-3 flex animate-slide-up items-start justify-between gap-2 rounded-xl px-3 py-2.5 text-xs ${
             notice.tone === "error"
               ? "border border-red-100 bg-red-50 text-red-700"
-              : "border border-indigo-100 bg-indigo-50 text-indigo-800"
+              : "border border-brand-100 bg-brand-50 text-brand-800"
           }`}
           role="status"
         >
@@ -260,9 +260,9 @@ export default function DocumentPanel({
         {docs.length === 0 ? (
           <button
             onClick={() => fileRef.current?.click()}
-            className="flex h-full min-h-56 w-full animate-fade-in flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-200 p-6 text-center transition hover:border-indigo-300 hover:bg-indigo-50/40"
+            className="flex h-full min-h-56 w-full animate-fade-in flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-200 p-6 text-center transition hover:border-brand-300 hover:bg-brand-50/40"
           >
-            <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+            <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
               <Icons.Upload className="h-6 w-6" />
             </span>
             <span className="text-sm font-medium text-slate-800">Drop PDFs here or click to upload</span>
@@ -292,7 +292,7 @@ export default function DocumentPanel({
                       <div className="flex items-center gap-2">
                         <button
                           onClick={() => onViewDoc({ id: doc.id, name: doc.name })}
-                          className="truncate text-left text-sm font-medium text-slate-900 transition hover:text-indigo-600"
+                          className="truncate text-left text-sm font-medium text-slate-900 transition hover:text-brand-600"
                           title={`Open ${doc.name}`}
                         >
                           {doc.name}
@@ -308,7 +308,7 @@ export default function DocumentPanel({
                         {doc.parseStatus === "done" && doc._count && doc._count.chunks > 0 && (
                           <button
                             onClick={() => onViewChunks({ id: doc.id, name: doc.name })}
-                            className="inline-flex items-center gap-1 transition hover:text-indigo-600"
+                            className="inline-flex items-center gap-1 transition hover:text-brand-600"
                             title="See exactly what was extracted and indexed"
                           >
                             <Icons.Layers className="h-3.5 w-3.5" />
@@ -318,8 +318,8 @@ export default function DocumentPanel({
                         {doc.versionCount > 1 && (
                           <button
                             onClick={() => toggleHistory(doc)}
-                            className={`inline-flex items-center gap-1 transition hover:text-indigo-600 ${
-                              historyFor === doc.id ? "text-indigo-600" : ""
+                            className={`inline-flex items-center gap-1 transition hover:text-brand-600 ${
+                              historyFor === doc.id ? "text-brand-600" : ""
                             }`}
                           >
                             <Icons.History className="h-3.5 w-3.5" />
@@ -332,7 +332,7 @@ export default function DocumentPanel({
                       <button
                         onClick={() => chooseNewVersion(doc)}
                         disabled={uploading}
-                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-indigo-50 hover:text-indigo-600 disabled:opacity-50"
+                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-brand-50 hover:text-brand-600 disabled:opacity-50"
                         title="Upload a new version"
                         aria-label={`Upload a new version of ${doc.name}`}
                       >
@@ -354,7 +354,7 @@ export default function DocumentPanel({
                   {doc.pending && (
                     <p
                       className={`mt-2.5 flex animate-fade-in items-start gap-1.5 rounded-lg px-2.5 py-2 text-xs ${
-                        doc.pending.parseStatus === "failed" ? "bg-red-50 text-red-700" : "bg-indigo-50 text-indigo-800"
+                        doc.pending.parseStatus === "failed" ? "bg-red-50 text-red-700" : "bg-brand-50 text-brand-800"
                       }`}
                     >
                       {doc.pending.parseStatus !== "failed" && <Spinner className="mt-0.5 h-3 w-3 shrink-0" />}
@@ -385,7 +385,7 @@ export default function DocumentPanel({
                             <button
                               key={q}
                               onClick={() => onAsk(q)}
-                              className="inline-flex items-start gap-1 rounded-lg border border-indigo-100 bg-indigo-50/50 px-2 py-1 text-left text-xs text-indigo-700 transition hover:-translate-y-px hover:border-indigo-200 hover:bg-indigo-50 hover:shadow-sm active:translate-y-0"
+                              className="inline-flex items-start gap-1 rounded-lg border border-brand-100 bg-brand-50/50 px-2 py-1 text-left text-xs text-brand-700 transition hover:-translate-y-px hover:border-brand-200 hover:bg-brand-50 hover:shadow-sm active:translate-y-0"
                               title="Ask this in the chat"
                             >
                               <Icons.Sparkles className="mt-0.5 h-3 w-3 shrink-0" />
@@ -416,7 +416,7 @@ export default function DocumentPanel({
                           <VersionState row={v} />
                           <button
                             onClick={() => onViewDoc({ id: v.id, name: `${v.name} (v${v.version})` })}
-                            className="ml-auto shrink-0 font-medium text-indigo-600 hover:text-indigo-700"
+                            className="ml-auto shrink-0 font-medium text-brand-600 hover:text-brand-700"
                           >
                             Open
                           </button>
@@ -432,10 +432,10 @@ export default function DocumentPanel({
       </div>
 
       {dragging && (
-        <div className="pointer-events-none absolute inset-2 z-10 flex animate-fade-in flex-col items-center justify-center rounded-2xl border-2 border-dashed border-indigo-400 bg-indigo-50/90 text-indigo-700 backdrop-blur-sm">
+        <div className="pointer-events-none absolute inset-2 z-10 flex animate-fade-in flex-col items-center justify-center rounded-2xl border-2 border-dashed border-brand-400 bg-brand-50/90 text-brand-700 backdrop-blur-sm">
           <Icons.Upload className="mb-2 h-8 w-8 animate-bounce" />
           <p className="text-sm font-semibold">Drop to upload</p>
-          <p className="text-xs text-indigo-600/80">A file with the same name becomes a new version</p>
+          <p className="text-xs text-brand-600/80">A file with the same name becomes a new version</p>
         </div>
       )}
     </div>
@@ -459,7 +459,7 @@ function ProgressBar({ status }: { status: string }) {
           <div key={s} className="h-1 flex-1 overflow-hidden rounded-full bg-slate-100">
             <div
               className={`h-full rounded-full transition-all duration-500 ${
-                i < step ? "w-full bg-indigo-500" : i === step ? "w-full animate-pulse bg-indigo-400" : "w-0"
+                i < step ? "w-full bg-brand-500" : i === step ? "w-full animate-pulse bg-brand-400" : "w-0"
               }`}
             />
           </div>
@@ -474,7 +474,7 @@ function VersionState({ row }: { row: VersionRow }) {
   const base = "shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium";
   if (row.active) return <span className={`${base} bg-emerald-100 text-emerald-800`}>In use</span>;
   if (row.parseStatus === "failed") return <span className={`${base} bg-red-100 text-red-800`}>Failed</span>;
-  if (PROCESSING.has(row.parseStatus)) return <span className={`${base} bg-indigo-100 text-indigo-800`}>Processing</span>;
+  if (PROCESSING.has(row.parseStatus)) return <span className={`${base} bg-brand-100 text-brand-800`}>Processing</span>;
   return <span className={`${base} bg-slate-200/70 text-slate-600`}>Replaced</span>;
 }
 
@@ -486,7 +486,7 @@ function ParseStatusBadge({ status }: { status: string }) {
     case "parsing":
     case "chunking":
       return (
-        <span className={`${base} bg-indigo-50 text-indigo-700`}>
+        <span className={`${base} bg-brand-50 text-brand-700`}>
           <Spinner className="h-2.5 w-2.5" /> Processing
         </span>
       );

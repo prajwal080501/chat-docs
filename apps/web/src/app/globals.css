@@ -4,6 +4,18 @@
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 
+  /* One calm accent. Change these to re-theme the whole app. */
+  --color-brand-50: #f2f7fd;
+  --color-brand-100: #e3eefa;
+  --color-brand-200: #c9dcf4;
+  --color-brand-300: #a2c3eb;
+  --color-brand-400: #74a3de;
+  --color-brand-500: #4f86d1;
+  --color-brand-600: #3d6eb8;
+  --color-brand-700: #335a95;
+  --color-brand-800: #2d4c7a;
+  --color-brand-900: #283f63;
+
   --animate-fade-in: fade-in 0.25s ease-out both;
   --animate-slide-up: slide-up 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
   --animate-scale-in: scale-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;

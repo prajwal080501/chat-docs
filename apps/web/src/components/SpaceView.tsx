@@ -75,7 +75,7 @@ function SpaceHeader({ name }: { name: string | null }) {
     <div className="flex shrink-0 items-center gap-3">
       <Link
         href="/dashboard"
-        className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:border-indigo-200 hover:text-indigo-600"
+        className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:border-brand-200 hover:text-brand-600"
         title="All spaces"
         aria-label="Back to all spaces"
       >

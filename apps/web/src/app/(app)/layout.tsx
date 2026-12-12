@@ -23,11 +23,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const display = user?.name || user?.email || "";
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_#eef2ff_0%,_#f8fafc_45%)]">
+    <div className="min-h-screen bg-slate-50">
       <nav className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/70 backdrop-blur-lg">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Link href="/dashboard" className="group flex items-center gap-2 font-semibold text-slate-900">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm shadow-indigo-500/30 transition group-hover:scale-105">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-600 ring-1 ring-brand-100 transition group-hover:scale-105">
               <Icons.Logo className="h-4.5 w-4.5" />
             </span>
             Chat Docs
@@ -35,7 +35,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-2">
             {user && (
               <div className="flex items-center gap-2 animate-fade-in">
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-100 text-sm font-semibold text-indigo-700">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700">
                   {display.charAt(0).toUpperCase()}
                 </span>
                 <span className="hidden text-sm text-slate-600 sm:inline">{display}</span>

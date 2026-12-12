@@ -68,7 +68,7 @@ export default function ChunkViewer({
                     #{idx + 1}
                   </span>
                   {chunk.pageNumber && (
-                    <span className="bg-indigo-50 text-indigo-700 text-xs px-2 py-0.5 rounded">
+                    <span className="bg-brand-50 text-brand-700 text-xs px-2 py-0.5 rounded">
                       Page {chunk.pageNumber}
                     </span>
                   )}

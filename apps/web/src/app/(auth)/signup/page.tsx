@@ -52,7 +52,7 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="rounded-2xl border border-slate-200/70 bg-white/80 p-8 shadow-xl shadow-slate-900/5 backdrop-blur">
+    <div className="rounded-2xl border border-slate-200/70 bg-white p-8 shadow-sm">
       <h1 className="mb-1 text-2xl font-semibold tracking-tight text-slate-900">Create an account</h1>
       <p className="mb-6 text-sm text-slate-500">Get started with Chat Docs</p>
 
@@ -138,7 +138,7 @@ export default function SignupPage() {
 
       <p className="mt-6 text-center text-sm text-slate-500">
         Already have an account?{" "}
-        <Link href="/login" className="font-medium text-indigo-600 transition hover:text-indigo-700">
+        <Link href="/login" className="font-medium text-brand-600 transition hover:text-brand-700">
           Sign in
         </Link>
       </p>

@@ -18,12 +18,12 @@ async function fetchSpaces(): Promise<Space[] | null> {
 }
 
 const ACCENTS = [
-  "from-indigo-500 to-violet-500",
-  "from-sky-500 to-indigo-500",
-  "from-emerald-500 to-teal-500",
-  "from-amber-500 to-orange-500",
-  "from-rose-500 to-pink-500",
-  "from-fuchsia-500 to-purple-500",
+  "bg-sky-50 text-sky-600",
+  "bg-emerald-50 text-emerald-600",
+  "bg-amber-50 text-amber-600",
+  "bg-rose-50 text-rose-500",
+  "bg-brand-50 text-brand-600",
+  "bg-teal-50 text-teal-600",
 ];
 const accentFor = (id: string) => ACCENTS[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % ACCENTS.length];
 
@@ -82,7 +82,7 @@ export default function DashboardPage() {
         </div>
       ) : spaces.length === 0 ? (
         <div className="flex animate-slide-up flex-col items-center rounded-2xl border border-dashed border-slate-300 bg-white/60 px-6 py-16 text-center">
-          <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+          <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
             <Icons.Layers className="h-7 w-7" />
           </span>
           <h2 className="font-semibold text-slate-900">No spaces yet</h2>
@@ -100,10 +100,10 @@ export default function DashboardPage() {
               key={space.id}
               href={`/space/${space.id}`}
               style={{ animationDelay: `${i * 40}ms` }}
-              className="group relative animate-slide-up rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-lg hover:shadow-indigo-500/5"
+              className="group relative animate-slide-up rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-md"
             >
               <span
-                className={`mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm ${accentFor(space.id)}`}
+                className={`mb-4 flex h-10 w-10 items-center justify-center rounded-xl ${accentFor(space.id)}`}
               >
                 <Icons.Layers className="h-5 w-5" />
               </span>
