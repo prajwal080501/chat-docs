@@ -10,7 +10,8 @@ const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
 
 // From .env so a retired model can be swapped without a code change.
 const CHAT_MODEL = process.env.GEMINI_CHAT_MODEL ?? "gemini-3.8-flash";
-const MAX_OUTPUT_TOKENS = Number(process.env.GEMINI_MAX_OUTPUT_TOKENS ?? 1024);
+// Thinking tokens count against this limit too, so it is well above a typical answer's length.
+const MAX_OUTPUT_TOKENS = Number(process.env.GEMINI_MAX_OUTPUT_TOKENS ?? 2048);
 
 const HISTORY_TURNS = 4; // previous messages sent along, so follow-ups like "and the bonus?" work
 const HISTORY_CHARS = 500; // per message; old answers are context, not sources
@@ -73,6 +74,12 @@ export async function* streamChat(prompt: string): AsyncGenerator<string> {
   for await (const chunk of result.stream) {
     const text = chunk.text();
     if (text) yield text;
+  }
+  const final = await result.response;
+  if (final.candidates?.[0]?.finishReason === "MAX_TOKENS") {
+    console.warn(
+      `Answer hit maxOutputTokens (${MAX_OUTPUT_TOKENS}); usage: ${JSON.stringify(final.usageMetadata)}`
+    );
   }
 }
 

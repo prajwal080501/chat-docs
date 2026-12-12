@@ -11,6 +11,7 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "reindex": "tsx --env-file=../../.env src/scripts/reindex.ts",
+    "summarize": "tsx --env-file=../../.env src/scripts/summarize.ts",
     "check:e2e": "tsx --env-file=../../.env src/scripts/check-e2e.ts",
     "db:generate": "prisma generate",
     "postinstall": "prisma generate"

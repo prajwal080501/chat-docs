@@ -20,6 +20,9 @@ interface Doc {
   parseError: string | null;
   createdAt: string;
   _count?: { chunks: number };
+  /** Written at ingestion: what the document is, and questions it can answer. */
+  summary: string | null;
+  suggestedQuestions: string[];
   pending: PendingVersion | null;
 }
 
@@ -44,10 +47,12 @@ export default function DocumentPanel({
   spaceId,
   onViewDoc,
   onViewChunks,
+  onAsk,
 }: {
   spaceId: string;
   onViewDoc: (doc: { id: string; name: string }) => void;
   onViewChunks: (doc: { id: string; name: string }) => void;
+  onAsk: (question: string) => void;
 }) {
   const [docs, setDocs] = useState<Doc[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -239,6 +244,26 @@ export default function DocumentPanel({
                         }. Version ${doc.version} is still in use.`
                       : `Processing version ${doc.pending.version}… answers come from version ${doc.version} until it is ready.`}
                   </p>
+                )}
+
+                {doc.parseStatus === "done" && doc.summary && (
+                  <div className="mt-2">
+                    <p className="text-xs leading-relaxed text-gray-600">{doc.summary}</p>
+                    {doc.suggestedQuestions.length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {doc.suggestedQuestions.map((q) => (
+                          <button
+                            key={q}
+                            onClick={() => onAsk(q)}
+                            className="rounded-full border border-blue-200 bg-white px-2 py-0.5 text-left text-xs text-blue-700 hover:bg-blue-50"
+                            title="Ask this in the chat"
+                          >
+                            {q}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 )}
 
                 {doc.parseStatus === "failed" && doc.parseError && (

@@ -40,6 +40,8 @@ documentsRouter.get("/", async (req: Request<{ id: string }>, res) => {
       version: true,
       versionGroupId: true,
       supersededAt: true,
+      summary: true,
+      suggestedQuestions: true,
       _count: { select: { chunks: true } },
     },
   });
@@ -66,6 +68,8 @@ documentsRouter.get("/", async (req: Request<{ id: string }>, res) => {
       parseError: primary.parseError,
       createdAt: latest.createdAt,
       _count: primary._count,
+      summary: primary.summary,
+      suggestedQuestions: primary.suggestedQuestions,
       versionCount: versions.length,
       pending: pending && {
         id: pending.id,

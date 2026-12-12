@@ -65,6 +65,12 @@ try {
   const v1 = await createVersion(1);
   await indexDocument(v1.id, NAME, contract("10,00,000"));
   check((await salariesFound()) === "10,00,000", "v1 indexed: answers come from v1");
+  const [listed] = await (await api("/documents")).json();
+  check(
+    typeof listed.summary === "string" && listed.summary.length > 20 && listed.suggestedQuestions.length > 0,
+    `v1 has a summary and ${listed.suggestedQuestions.length} suggested question(s)`
+  );
+  console.log(`      summary: ${listed.summary}\n      questions: ${JSON.stringify(listed.suggestedQuestions)}`);
 
   // An answer that cites v1, as the chat route would store it.
   const v1Chunk = await p.chunk.findFirstOrThrow({ where: { documentId: v1.id }, select: { id: true } });

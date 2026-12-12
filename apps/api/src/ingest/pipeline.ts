@@ -3,6 +3,7 @@ import path from "node:path";
 import { prisma } from "../lib/prisma.js";
 import { embedTexts } from "../lib/embeddings.js";
 import { activateVersion } from "../lib/vectorStore.js";
+import { generateInsights } from "../lib/insights.js";
 import { chunkMarkdown, parsePdf, tableFacts, type RawChunk } from "../parser/index.js";
 
 /**
@@ -40,9 +41,25 @@ export async function indexDocument(documentId: string, docName: string, markdow
   await setStatus(documentId, "chunking");
 
   const chunks = chunkMarkdown(markdown);
-  const embeddings = chunks.length
-    ? await embedTexts(chunks.map((c) => embeddingText(docName, c)), docName)
-    : [];
+  const { summary } = await prisma.document.findUniqueOrThrow({
+    where: { id: documentId },
+    select: { summary: true },
+  });
+
+  // The summary call runs alongside embedding, so it adds no wait. Once per version: a reindex
+  // keeps the existing summary. A failed summary never fails ingestion.
+  const [embeddings, insights] = await Promise.all([
+    chunks.length ? embedTexts(chunks.map((c) => embeddingText(docName, c)), docName) : [],
+    summary || !chunks.length
+      ? null
+      : generateInsights(docName, chunks).catch((err) => {
+          console.warn(`Summary failed for ${docName}:`, err instanceof Error ? err.message : err);
+          return null;
+        }),
+  ]);
+  if (insights) {
+    await prisma.document.update({ where: { id: documentId }, data: insights });
+  }
 
   // The new chunks appear and older versions' chunks disappear in one transaction (see vectorStore.ts).
   const result = await activateVersion(

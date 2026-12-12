@@ -1,8 +1,8 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useRef, useState } from "react";
 import DocumentPanel from "./DocumentPanel";
-import ChatPanel from "./ChatPanel";
+import ChatPanel, { type ChatHandle } from "./ChatPanel";
 import PdfViewer from "./PdfViewer";
 import ChunkViewer from "./ChunkViewer";
 
@@ -13,6 +13,7 @@ export default function SpaceView({ params }: { params: Promise<{ id: string }> 
     name: string;
     page?: number | null;
   } | null>(null);
+  const chat = useRef<ChatHandle>(null);
   const [viewingChunks, setViewingChunks] = useState<{ id: string; name: string } | null>(null);
 
   return (
@@ -22,10 +23,11 @@ export default function SpaceView({ params }: { params: Promise<{ id: string }> 
           spaceId={spaceId}
           onViewDoc={setViewingDoc}
           onViewChunks={setViewingChunks}
+          onAsk={(q) => chat.current?.ask(q)}
         />
       </div>
       <div className="w-3/5 flex flex-col">
-        <ChatPanel spaceId={spaceId} onOpenSource={setViewingDoc} />
+        <ChatPanel ref={chat} spaceId={spaceId} onOpenSource={setViewingDoc} />
       </div>
 
       {viewingDoc && (

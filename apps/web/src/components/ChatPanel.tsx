@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useImperativeHandle, useState, useRef, type Ref } from "react";
 
 interface Citation {
   sourceId: string;
@@ -36,12 +36,19 @@ async function fetchMessages(spaceId: string): Promise<Message[] | null> {
 
 export type OpenSource = (doc: { id: string; name: string; page: number | null }) => void;
 
+/** Lets the documents panel send a suggested question. */
+export interface ChatHandle {
+  ask: (question: string) => void;
+}
+
 export default function ChatPanel({
   spaceId,
   onOpenSource,
+  ref,
 }: {
   spaceId: string;
   onOpenSource: OpenSource;
+  ref?: Ref<ChatHandle>;
 }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
@@ -63,11 +70,15 @@ export default function ChatPanel({
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, streamingText]);
 
-  async function handleSend(e: React.FormEvent) {
+  function handleSend(e: React.FormEvent) {
     e.preventDefault();
-    if (!input.trim() || sending) return;
+    void sendMessage(input);
+  }
 
-    const userMessage = input.trim();
+  async function sendMessage(text: string) {
+    if (!text.trim() || sending) return;
+
+    const userMessage = text.trim();
     setInput("");
     setSending(true);
     setStreamingText("");
@@ -174,6 +185,8 @@ export default function ChatPanel({
       setSending(false);
     }
   }
+
+  useImperativeHandle(ref, () => ({ ask: (question: string) => void sendMessage(question) }));
 
   return (
     <div className="bg-white rounded-lg shadow-sm border border-gray-200 flex flex-col h-full">

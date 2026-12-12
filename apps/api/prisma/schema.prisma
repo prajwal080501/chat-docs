@@ -43,6 +43,9 @@ model Document {
   supersededAt   DateTime?
   /// sha256 of the uploaded file, used to skip re-uploads of an identical version.
   contentHash    String?
+  /// Written once at ingestion by one small LLM call (lib/insights.ts); null if it failed.
+  summary            String?  @db.Text
+  suggestedQuestions String[] @default([])
   space       Space    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
   chunks      Chunk[]
 
