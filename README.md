@@ -108,7 +108,7 @@ Answerable questions scored 0.70–0.81 cosine. Unrelated ones scored 0.53–0.5
 - **A job queue.** Ingestion runs in the API process, and anything left mid-pipeline is resumed on restart. That's fine for one instance; a real deployment needs a queue with concurrency limits.
 - **Sharing spaces, teams, roles.** Privacy was the clearer requirement, and sharing makes "nobody else can see it" much harder to guarantee.
 - **Password reset, email verification, OAuth.** Standard work with no bearing on the RAG problem.
-- **Markdown rendering in answers.** Answers show as plain text, so `**bold**` and parser artifacts like `<sub>` appear as written.
+- **Full Markdown rendering in answers.** Answers get light formatting (bold, bullet lists, clickable citation markers) rendered as plain React text. Tables, links and headings in answers show as written. A full Markdown renderer would also need HTML sanitising, because answers quote untrusted documents.
 - **Deployment.** One Docker command runs everything locally.
 
 ## Biggest risks

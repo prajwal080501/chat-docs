@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useImperativeHandle, useState, useRef, type Ref } from "react";
+import { Fragment, useEffect, useImperativeHandle, useState, useRef, type ReactNode, type Ref } from "react";
+import { Icons, panelClass } from "./ui";
 
 interface Citation {
   sourceId: string;
@@ -55,6 +56,7 @@ export default function ChatPanel({
   const [sending, setSending] = useState(false);
   const [streamingText, setStreamingText] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     let ignore = false;
@@ -67,8 +69,16 @@ export default function ChatPanel({
   }, [spaceId]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, streamingText]);
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, streamingText, sending]);
+
+  // Grow the input with its content, up to a few lines.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [input]);
 
   function handleSend(e: React.FormEvent) {
     e.preventDefault();
@@ -189,97 +199,146 @@ export default function ChatPanel({
   useImperativeHandle(ref, () => ({ ask: (question: string) => void sendMessage(question) }));
 
   return (
-    <div className="bg-white rounded-lg shadow-sm border border-gray-200 flex flex-col h-full">
-      <div className="p-4 border-b border-gray-200">
-        <h2 className="font-semibold text-gray-900">Chat</h2>
+    <div className={panelClass}>
+      <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4">
+        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm shadow-indigo-500/30">
+          <Icons.Chat className="h-4 w-4" />
+        </span>
+        <div>
+          <h2 className="font-semibold text-slate-900">Chat</h2>
+          <p className="text-xs text-slate-500">Answers come only from your documents, with page citations</p>
+        </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {messages.length === 0 && !streamingText && (
-          <p className="text-gray-400 text-sm text-center py-8">
-            Upload documents and start asking questions!
-          </p>
+      <div className="scroll-thin flex-1 space-y-5 overflow-y-auto bg-gradient-to-b from-white to-slate-50/50 px-5 py-5">
+        {messages.length === 0 && !streamingText && !sending && (
+          <div className="flex h-full animate-fade-in flex-col items-center justify-center px-6 text-center">
+            <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+              <Icons.Sparkles className="h-7 w-7" />
+            </span>
+            <h3 className="font-semibold text-slate-900">Ask anything about your documents</h3>
+            <p className="mt-1 max-w-sm text-sm text-slate-500">
+              Upload a PDF, then ask in plain language or pick a suggested question on the left. Click any
+              citation to jump to the page it came from.
+            </p>
+          </div>
         )}
-        {messages.map((msg) => (
-          <div key={msg.id} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
-            <div className="max-w-[80%]">
+
+        {messages.map((msg) =>
+          msg.role === "user" ? (
+            <div key={msg.id} className="flex animate-slide-up justify-end">
+              <div className="max-w-[80%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-gradient-to-br from-indigo-500 to-indigo-600 px-4 py-2.5 text-sm text-white shadow-sm shadow-indigo-500/20">
+                {msg.content}
+              </div>
+            </div>
+          ) : (
+            <AssistantRow key={msg.id}>
               <div
-                className={`rounded-lg px-4 py-2.5 text-sm whitespace-pre-wrap ${
-                  msg.role === "user"
-                    ? "bg-blue-600 text-white"
-                    : msg.redacted
-                      ? "bg-gray-50 text-gray-400 italic border border-dashed border-gray-200"
-                      : "bg-gray-100 text-gray-900"
+                className={`rounded-2xl rounded-tl-md px-4 py-3 text-sm leading-relaxed ${
+                  msg.redacted
+                    ? "border border-dashed border-slate-200 bg-slate-50 italic text-slate-400"
+                    : isRefusal(msg.content)
+                      ? "border border-amber-100 bg-amber-50/60 text-amber-900"
+                      : "border border-slate-200/70 bg-white text-slate-800 shadow-sm"
                 }`}
               >
-                {msg.role === "assistant" ? (
-                  <CitedContent
-                    text={msg.content}
-                    citations={msg.citations ?? []}
-                    onOpenSource={onOpenSource}
-                  />
-                ) : (
-                  msg.content
-                )}
+                <CitedContent text={msg.content} citations={msg.citations ?? []} onOpenSource={onOpenSource} />
               </div>
-              {msg.role === "assistant" && msg.citations && msg.citations.length > 0 && (
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {msg.citations.map((c) => (
-                    <CitationBadge key={c.sourceId} citation={c} onOpenSource={onOpenSource} />
+              {msg.citations && msg.citations.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {groupCitations(msg.citations).map((group) => (
+                    <CitationBadge key={group.key} group={group} onOpenSource={onOpenSource} />
                   ))}
                 </div>
               )}
-              {msg.role === "assistant" && msg.sourcesChanged && (
-                <p className="mt-1 text-xs text-amber-700">
-                  Some sources of this answer have since been replaced or deleted. Ask again for an
-                  answer from the current documents.
+              {msg.sourcesChanged && (
+                <p className="mt-1.5 text-xs text-amber-700">
+                  Some sources of this answer have since been replaced or deleted. Ask again for an answer from
+                  the current documents.
                 </p>
               )}
-            </div>
-          </div>
-        ))}
+            </AssistantRow>
+          )
+        )}
+
         {streamingText && (
-          <div className="flex justify-start">
-            <div className="max-w-[80%] bg-gray-100 text-gray-900 rounded-lg px-4 py-2.5 text-sm whitespace-pre-wrap">
+          <AssistantRow>
+            <div className="rounded-2xl rounded-tl-md border border-slate-200/70 bg-white px-4 py-3 text-sm leading-relaxed text-slate-800 shadow-sm">
               <CitedContent text={streamingText} citations={[]} onOpenSource={onOpenSource} />
-              <span className="inline-block w-1.5 h-4 bg-gray-400 animate-pulse ml-0.5 align-text-bottom" />
+              <span className="ml-0.5 inline-block h-4 w-0.5 animate-blink bg-indigo-500 align-text-bottom" />
             </div>
-          </div>
+          </AssistantRow>
         )}
         {sending && !streamingText && (
-          <div className="flex justify-start">
-            <div className="bg-gray-100 text-gray-500 rounded-lg px-4 py-2.5 text-sm">
-              Thinking...
+          <AssistantRow>
+            <div className="inline-flex items-center gap-2 rounded-2xl rounded-tl-md border border-slate-200/70 bg-white px-4 py-3 text-xs text-slate-500 shadow-sm">
+              <span className="flex gap-1">
+                {[0, 1, 2].map((i) => (
+                  <span
+                    key={i}
+                    className="h-1.5 w-1.5 animate-bounce-dot rounded-full bg-indigo-500"
+                    style={{ animationDelay: `${i * 150}ms` }}
+                  />
+                ))}
+              </span>
+              Searching your documents…
             </div>
-          </div>
+          </AssistantRow>
         )}
         <div ref={messagesEndRef} />
       </div>
 
-      <form onSubmit={handleSend} className="p-4 border-t border-gray-200">
-        <div className="flex gap-2">
-          <input
-            type="text"
+      <form onSubmit={handleSend} className="border-t border-slate-100 bg-white p-3">
+        <div className="flex items-end gap-2 rounded-2xl border border-slate-200 bg-slate-50/60 p-1.5 pl-4 transition focus-within:border-indigo-300 focus-within:bg-white focus-within:ring-4 focus-within:ring-indigo-500/10">
+          <textarea
+            ref={inputRef}
+            rows={1}
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask a question about your documents..."
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void sendMessage(input);
+              }
+            }}
+            placeholder="Ask a question about your documents…"
             disabled={sending}
-            className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
+            className="max-h-40 flex-1 resize-none bg-transparent py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none disabled:opacity-60"
           />
           <button
             type="submit"
             disabled={sending || !input.trim()}
-            className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed font-medium text-sm"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-indigo-500 to-indigo-600 text-white shadow-sm transition hover:shadow-md active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100"
+            aria-label="Send"
+            title="Send (Enter)"
           >
-            Send
+            <Icons.Send className="h-4 w-4" />
           </button>
         </div>
+        <p className="mt-1.5 px-2 text-[11px] text-slate-400">Enter to send · Shift + Enter for a new line</p>
       </form>
     </div>
   );
 }
 
-/** Render text with [S1], [S2] styled as inline citation badges. */
+function AssistantRow({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex animate-slide-up items-start gap-2.5">
+      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+        <Icons.Sparkles className="h-3.5 w-3.5" />
+      </span>
+      <div className="min-w-0 max-w-[85%]">{children}</div>
+    </div>
+  );
+}
+
+const isRefusal = (text: string) =>
+  /^(I couldn't find this in your documents|Not found in your documents)/.test(text.trim());
+
+/**
+ * Light formatting for answers: **bold**, bullet lines, and the [S#] markers as clickable chips.
+ * Parser artifacts like <sub> are unwrapped. Everything stays plain React text (no HTML injection).
+ */
 function CitedContent({
   text,
   citations,
@@ -289,31 +348,73 @@ function CitedContent({
   citations: Citation[];
   onOpenSource: OpenSource;
 }) {
-  const parts = text.split(/(\[S\d+\])/g);
+  const lines = text.replace(/<\/?(sub|sup)>/g, "").split("\n");
   return (
-    <>
-      {parts.map((part, i) => {
-        const match = part.match(/^\[S(\d+)\]$/);
-        if (match) {
-          const c = citations.find((x) => x.sourceId === `S${match[1]}`);
-          const openable = c && c.status !== "deleted";
-          return (
-            <button
-              key={i}
-              type="button"
-              disabled={!openable}
-              onClick={() => c && openCitation(c, onOpenSource)}
-              title={c ? `${c.docName}${c.page ? ` — Page ${c.page}` : ""}` : undefined}
-              className="inline-flex items-center bg-blue-100 text-blue-700 text-[10px] font-semibold px-1 py-0 rounded mx-0.5 align-baseline enabled:hover:bg-blue-200 enabled:cursor-pointer disabled:cursor-default not-italic"
-            >
-              S{match[1]}
-            </button>
-          );
-        }
-        return <span key={i}>{part}</span>;
+    <div className="space-y-1">
+      {lines.map((line, li) => {
+        if (!line.trim()) return <div key={li} className="h-1" />;
+        const bullet = /^(\s*)[*-]\s+(.*)$/.exec(line);
+        const body = bullet ? bullet[2] : line;
+        const content = renderInline(body, citations, onOpenSource);
+        return bullet ? (
+          <div key={li} className="flex gap-2" style={{ paddingLeft: `${Math.min(bullet[1].length, 6) * 6}px` }}>
+            <span className="mt-[0.6em] h-1 w-1 shrink-0 rounded-full bg-current opacity-50" />
+            <div>{content}</div>
+          </div>
+        ) : (
+          <p key={li}>{content}</p>
+        );
       })}
-    </>
+    </div>
   );
+}
+
+function renderInline(text: string, citations: Citation[], onOpenSource: OpenSource): ReactNode[] {
+  return text.split(/(\[S\d+\]|\*\*[^*]+\*\*)/g).map((part, i) => {
+    const match = part.match(/^\[S(\d+)\]$/);
+    if (match) {
+      const c = citations.find((x) => x.sourceId === `S${match[1]}`);
+      const openable = c && c.status !== "deleted";
+      return (
+        <button
+          key={i}
+          type="button"
+          disabled={!openable}
+          onClick={() => c && openCitation(c, onOpenSource)}
+          title={c ? `${c.docName}${c.page ? `, page ${c.page}` : ""}` : undefined}
+          className="mx-0.5 inline-flex -translate-y-px items-center rounded-md bg-indigo-100 px-1 align-baseline text-[10px] font-semibold not-italic text-indigo-700 transition enabled:cursor-pointer enabled:hover:bg-indigo-200 disabled:cursor-default"
+        >
+          {match[1]}
+        </button>
+      );
+    }
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={i} className="font-semibold text-slate-900">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <Fragment key={i}>{part}</Fragment>;
+  });
+}
+
+interface CitationGroup {
+  key: string;
+  first: Citation;
+  ids: string[];
+}
+
+/** One chip per document page, listing every [S#] that points at it. */
+function groupCitations(citations: Citation[]): CitationGroup[] {
+  const groups = new Map<string, CitationGroup>();
+  for (const c of citations) {
+    const key = `${c.documentId}:${c.page ?? ""}:${c.status ?? ""}`;
+    const g = groups.get(key);
+    if (g) g.ids.push(c.sourceId);
+    else groups.set(key, { key, first: c, ids: [c.sourceId] });
+  }
+  return [...groups.values()];
 }
 
 function openCitation(c: Citation, onOpenSource: OpenSource) {
@@ -322,53 +423,48 @@ function openCitation(c: Citation, onOpenSource: OpenSource) {
   onOpenSource({ id: c.documentId, name, page: c.page });
 }
 
-function CitationBadge({
-  citation: c,
-  onOpenSource,
-}: {
-  citation: Citation;
-  onOpenSource: OpenSource;
-}) {
-  const location = `${c.docName}${c.page ? ` — Page ${c.page}` : ""}`;
+function CitationBadge({ group, onOpenSource }: { group: CitationGroup; onOpenSource: OpenSource }) {
+  const c = group.first;
+  const ids = group.ids.map((id) => id.replace(/^S/, "")).join(", ");
+  const location = `${c.docName}${c.page ? `, page ${c.page}` : ""}`;
+  const name = c.docName.replace(/\.pdf$/i, "");
+  const base =
+    "inline-flex max-w-full items-center gap-1.5 rounded-lg border px-2 py-1 text-xs transition";
 
   if (c.status === "deleted") {
     return (
-      <span
-        className="inline-flex items-center gap-1 bg-gray-100 text-gray-500 text-xs px-2 py-0.5 rounded cursor-default line-through"
-        title="This source document has been deleted."
-      >
-        [{c.sourceId}] {c.docName}
+      <span className={`${base} cursor-default border-slate-200 bg-slate-50 text-slate-400 line-through`} title="This source document has been deleted.">
+        <Icons.File className="h-3.5 w-3.5 shrink-0" />
+        <span className="truncate">{name}</span>
       </span>
     );
   }
 
-  if (c.status === "outdated") {
-    const replacedBy = c.currentVersion ? ` by v${c.currentVersion}` : "";
-    return (
-      <button
-        type="button"
-        onClick={() => openCitation(c, onOpenSource)}
-        className="inline-flex items-center gap-1 bg-amber-50 text-amber-800 text-xs px-2 py-0.5 rounded cursor-pointer hover:bg-amber-100"
-        title={`${location}\nFrom version ${c.version ?? "?"}, which has since been replaced${replacedBy}.\n${c.snippet}\n\nClick to open the old version.`}
-      >
-        [{c.sourceId}] {c.docName}
-        {c.page ? ` p.${c.page}` : ""}
-        <span className="font-medium">
-          · v{c.version ?? "?"} replaced{replacedBy}
-        </span>
-      </button>
-    );
-  }
-
+  const outdated = c.status === "outdated";
+  const replacedBy = c.currentVersion ? ` by v${c.currentVersion}` : "";
   return (
     <button
       type="button"
       onClick={() => openCitation(c, onOpenSource)}
-      className="inline-flex items-center gap-1 bg-blue-50 text-blue-700 text-xs px-2 py-0.5 rounded cursor-pointer hover:bg-blue-100"
-      title={`${location}\n${c.snippet}\n\nClick to open${c.page ? ` at page ${c.page}` : ""}.`}
+      className={`${base} hover:-translate-y-px hover:shadow-sm ${
+        outdated
+          ? "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+          : "border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:text-indigo-700"
+      }`}
+      title={
+        outdated
+          ? `${location}\nFrom version ${c.version ?? "?"}, which has since been replaced${replacedBy}.\n${c.snippet}\n\nClick to open the old version.`
+          : `${location}\n${c.snippet}\n\nClick to open${c.page ? ` at page ${c.page}` : ""}.`
+      }
     >
-      [{c.sourceId}] {c.docName}
-      {c.page ? ` p.${c.page}` : ""}
+      <span className="shrink-0 rounded bg-indigo-100 px-1 text-[10px] font-semibold text-indigo-700">{ids}</span>
+      <span className="max-w-[14rem] truncate">{name}</span>
+      {c.page ? <span className="shrink-0 text-slate-400">p.{c.page}</span> : null}
+      {outdated && (
+        <span className="shrink-0 font-medium">
+          · v{c.version ?? "?"} replaced{replacedBy}
+        </span>
+      )}
     </button>
   );
 }

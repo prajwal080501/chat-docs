@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Modal, ModalHeader } from "./ui";
 
 interface KeyValue {
   key: string;
@@ -38,38 +39,36 @@ export default function ChunkViewer({
   }, [spaceId, docId]);
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg shadow-lg w-full max-w-4xl h-[85vh] flex flex-col">
-        <div className="flex justify-between items-center p-4 border-b border-gray-200">
-          <div>
-            <h3 className="font-semibold text-gray-900 truncate">{docName}</h3>
-            <p className="text-xs text-gray-500">{chunks.length} chunks</p>
-          </div>
-          <button
-            onClick={onClose}
-            className="text-gray-400 hover:text-gray-600 text-xl leading-none"
-          >
-            &times;
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+    <Modal onClose={onClose} className="flex h-[88vh] max-w-4xl flex-col overflow-hidden">
+      <ModalHeader
+        title={docName}
+        subtitle={loading ? "Loading…" : `${chunks.length} chunks: exactly what search and answers can see`}
+        onClose={onClose}
+      />
+        <div className="scroll-thin flex-1 space-y-3 overflow-y-auto bg-slate-50/60 p-4">
           {loading ? (
-            <p className="text-gray-400 text-sm text-center py-8">Loading chunks...</p>
+            [0, 1, 2].map((i) => (
+              <div key={i} className="rounded-xl border border-slate-200 bg-white p-4">
+                <div className="skeleton mb-3 h-4 w-1/3" />
+                <div className="skeleton mb-2 h-3 w-full" />
+                <div className="skeleton h-3 w-5/6" />
+              </div>
+            ))
           ) : chunks.length === 0 ? (
-            <p className="text-gray-400 text-sm text-center py-8">No chunks found.</p>
+            <p className="text-slate-400 text-sm text-center py-8">No chunks found.</p>
           ) : (
             chunks.map((chunk, idx) => (
               <div
                 key={chunk.id}
-                className="border border-gray-200 rounded-lg p-4"
+                style={{ animationDelay: `${Math.min(idx, 10) * 30}ms` }}
+                className="animate-slide-up rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
               >
                 <div className="flex items-center gap-3 mb-2">
-                  <span className="bg-gray-100 text-gray-600 text-xs font-mono px-2 py-0.5 rounded">
+                  <span className="rounded-md bg-slate-100 text-slate-500 text-xs font-mono px-2 py-0.5 rounded">
                     #{idx + 1}
                   </span>
                   {chunk.pageNumber && (
-                    <span className="bg-blue-50 text-blue-700 text-xs px-2 py-0.5 rounded">
+                    <span className="bg-indigo-50 text-indigo-700 text-xs px-2 py-0.5 rounded">
                       Page {chunk.pageNumber}
                     </span>
                   )}
@@ -79,7 +78,7 @@ export default function ChunkViewer({
                     </span>
                   )}
                   {chunk.heading && (
-                    <span className="text-sm font-medium text-gray-900 truncate">
+                    <span className="text-sm font-medium text-slate-900 truncate">
                       {chunk.heading}
                     </span>
                   )}
@@ -96,14 +95,13 @@ export default function ChunkViewer({
                   </dl>
                 )}
 
-                <pre className="text-sm text-gray-700 whitespace-pre-wrap font-sans leading-relaxed">
+                <pre className="text-sm text-slate-700 whitespace-pre-wrap font-sans leading-relaxed">
                   {chunk.content}
                 </pre>
               </div>
             ))
           )}
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

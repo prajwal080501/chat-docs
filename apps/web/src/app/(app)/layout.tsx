@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Icons } from "@/components/ui";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -18,29 +20,39 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     router.push("/login");
   }
 
+  const display = user?.name || user?.email || "";
+
   return (
-    <div className="min-h-screen bg-gray-50">
-      <nav className="bg-white border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between h-14 items-center">
-            <a href="/dashboard" className="text-lg font-bold text-gray-900">
-              Chat Docs
-            </a>
-            <div className="flex items-center gap-4">
-              {user && (
-                <span className="text-sm text-gray-600">{user.name || user.email}</span>
-              )}
-              <button
-                onClick={handleLogout}
-                className="text-sm text-gray-500 hover:text-gray-700"
-              >
-                Logout
-              </button>
-            </div>
+    <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_#eef2ff_0%,_#f8fafc_45%)]">
+      <nav className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/70 backdrop-blur-lg">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+          <Link href="/dashboard" className="group flex items-center gap-2 font-semibold text-slate-900">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm shadow-indigo-500/30 transition group-hover:scale-105">
+              <Icons.Logo className="h-4.5 w-4.5" />
+            </span>
+            Chat Docs
+          </Link>
+          <div className="flex items-center gap-2">
+            {user && (
+              <div className="flex items-center gap-2 animate-fade-in">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-100 text-sm font-semibold text-indigo-700">
+                  {display.charAt(0).toUpperCase()}
+                </span>
+                <span className="hidden text-sm text-slate-600 sm:inline">{display}</span>
+              </div>
+            )}
+            <button
+              onClick={handleLogout}
+              className="ml-2 flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+              title="Log out"
+            >
+              <Icons.Logout className="h-4 w-4" />
+              <span className="hidden sm:inline">Log out</span>
+            </button>
           </div>
         </div>
       </nav>
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">{children}</main>
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">{children}</main>
     </div>
   );
 }

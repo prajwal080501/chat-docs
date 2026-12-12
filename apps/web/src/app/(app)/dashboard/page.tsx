@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import CreateSpaceModal from "@/components/CreateSpaceModal";
+import { Icons, btnPrimary } from "@/components/ui";
 
 interface Space {
   id: string;
@@ -15,6 +16,16 @@ async function fetchSpaces(): Promise<Space[] | null> {
   const res = await fetch("/api/spaces");
   return res.ok ? res.json() : null;
 }
+
+const ACCENTS = [
+  "from-indigo-500 to-violet-500",
+  "from-sky-500 to-indigo-500",
+  "from-emerald-500 to-teal-500",
+  "from-amber-500 to-orange-500",
+  "from-rose-500 to-pink-500",
+  "from-fuchsia-500 to-purple-500",
+];
+const accentFor = (id: string) => ACCENTS[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % ACCENTS.length];
 
 export default function DashboardPage() {
   const [spaces, setSpaces] = useState<Space[]>([]);
@@ -39,57 +50,89 @@ export default function DashboardPage() {
     };
   }, []);
 
-  async function handleDelete(id: string) {
-    if (!confirm("Delete this space and all its documents?")) return;
-    await fetch(`/api/spaces/${id}`, { method: "DELETE" });
-    setSpaces((prev) => prev.filter((s) => s.id !== id));
+  async function handleDelete(space: Space) {
+    if (!confirm(`Delete "${space.name}" and all its documents and chats?`)) return;
+    await fetch(`/api/spaces/${space.id}`, { method: "DELETE" });
+    setSpaces((prev) => prev.filter((s) => s.id !== space.id));
   }
 
   return (
-    <div>
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Your Spaces</h1>
-        <button
-          onClick={() => setShowModal(true)}
-          className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 font-medium text-sm"
-        >
-          + New Space
+    <div className="animate-fade-in">
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Your spaces</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            A space is a private set of documents with its own chat.
+          </p>
+        </div>
+        <button onClick={() => setShowModal(true)} className={btnPrimary}>
+          <Icons.Plus className="h-4 w-4" /> New space
         </button>
       </div>
 
       {loading ? (
-        <p className="text-gray-500">Loading...</p>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="rounded-2xl border border-slate-200/70 bg-white p-5">
+              <div className="skeleton mb-4 h-10 w-10 rounded-xl" />
+              <div className="skeleton mb-3 h-4 w-2/3" />
+              <div className="skeleton h-3 w-1/2" />
+            </div>
+          ))}
+        </div>
       ) : spaces.length === 0 ? (
-        <div className="text-center py-16">
-          <p className="text-gray-500 mb-4">No spaces yet. Create one to get started!</p>
-          <button
-            onClick={() => setShowModal(true)}
-            className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 font-medium text-sm"
-          >
-            Create your first space
+        <div className="flex animate-slide-up flex-col items-center rounded-2xl border border-dashed border-slate-300 bg-white/60 px-6 py-16 text-center">
+          <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+            <Icons.Layers className="h-7 w-7" />
+          </span>
+          <h2 className="font-semibold text-slate-900">No spaces yet</h2>
+          <p className="mb-6 mt-1 max-w-sm text-sm text-slate-500">
+            Create a space, upload a few PDFs, and ask questions. Every answer links back to the page it came from.
+          </p>
+          <button onClick={() => setShowModal(true)} className={btnPrimary}>
+            <Icons.Plus className="h-4 w-4" /> Create your first space
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {spaces.map((space) => (
-            <div key={space.id} className="bg-white rounded-lg shadow-sm border border-gray-200 p-5 hover:shadow-md transition-shadow">
-              <Link href={`/space/${space.id}`} className="block">
-                <h2 className="text-lg font-semibold text-gray-900 mb-2">{space.name}</h2>
-                <div className="flex gap-4 text-sm text-gray-500">
-                  <span>{space._count.documents} docs</span>
-                  <span>{space._count.messages} messages</span>
-                </div>
-                <p className="text-xs text-gray-400 mt-2">
-                  {new Date(space.createdAt).toLocaleDateString()}
-                </p>
-              </Link>
-              <button
-                onClick={(e) => { e.preventDefault(); handleDelete(space.id); }}
-                className="mt-3 text-xs text-red-500 hover:text-red-700"
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {spaces.map((space, i) => (
+            <Link
+              key={space.id}
+              href={`/space/${space.id}`}
+              style={{ animationDelay: `${i * 40}ms` }}
+              className="group relative animate-slide-up rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-lg hover:shadow-indigo-500/5"
+            >
+              <span
+                className={`mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm ${accentFor(space.id)}`}
               >
-                Delete
+                <Icons.Layers className="h-5 w-5" />
+              </span>
+              <h2 className="truncate pr-8 font-semibold text-slate-900">{space.name}</h2>
+              <div className="mt-2 flex items-center gap-3 text-xs text-slate-500">
+                <span className="inline-flex items-center gap-1">
+                  <Icons.File className="h-3.5 w-3.5" />
+                  {space._count.documents} {space._count.documents === 1 ? "document" : "documents"}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Icons.Chat className="h-3.5 w-3.5" />
+                  {space._count.messages} messages
+                </span>
+              </div>
+              <p className="mt-3 text-xs text-slate-400">
+                Created {new Date(space.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}
+              </p>
+              <button
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleDelete(space);
+                }}
+                className="absolute right-3 top-3 rounded-lg p-2 text-slate-400 opacity-0 transition hover:bg-red-50 hover:text-red-600 focus:opacity-100 group-hover:opacity-100"
+                aria-label={`Delete ${space.name}`}
+                title="Delete space"
+              >
+                <Icons.Trash className="h-4 w-4" />
               </button>
-            </div>
+            </Link>
           ))}
         </div>
       )}
@@ -97,7 +140,10 @@ export default function DashboardPage() {
       {showModal && (
         <CreateSpaceModal
           onClose={() => setShowModal(false)}
-          onCreated={() => { setShowModal(false); loadSpaces(); }}
+          onCreated={() => {
+            setShowModal(false);
+            loadSpaces();
+          }}
         />
       )}
     </div>
